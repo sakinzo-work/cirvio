@@ -492,6 +492,23 @@ async function mockPush(page, { permission = 'default', nextPermission = 'grante
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         }, undefined, true);
 
+        await check('Mobile messages keep the search and empty state together', async (page, base) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await page.goto(base + '/messages.html');
+            await page.locator('.chat-list-empty').waitFor();
+            const layout = await page.evaluate(() => {
+                const position = selector => document.querySelector(selector).getBoundingClientRect();
+                const heading = position('.chat-inbox-heading');
+                const search = position('.chat-search');
+                const empty = position('.chat-list-empty');
+                return { headingBottom: heading.bottom, searchTop: search.top, searchBottom: search.bottom, emptyTop: empty.top, userStrip: getComputedStyle(document.querySelector('.chat-user-strip')).display };
+            });
+            assert.ok(layout.searchTop <= layout.headingBottom + 1, 'Search follows the inbox heading without a blank flex row');
+            assert.ok(layout.emptyTop <= layout.searchBottom + 40, 'Empty state begins directly below the search');
+            assert.equal(layout.userStrip, 'none', 'Mobile inbox does not show a duplicate account bar');
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        }, undefined, true);
+
         let published;
         await check('Class and stream survive listing confirmation, upload and saved records', async (page, base) => {
             await page.goto(base + '/sell.html');

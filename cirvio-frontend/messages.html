@@ -218,7 +218,9 @@
                     </span>
                     ${t.unread ? '<span class="chat-new-badge">New</span>' : ''}
                 </button>`;
-            }).join('') : '<div class="chat-list-empty"><strong>No chats yet</strong><span>Message CIRVIO for help with listings, orders or delivery.</span></div>';
+            }).join('') : `<div class="chat-list-empty" role="status">
+                <span class="chat-list-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.9"><path d="M20 11.5a8.4 8.4 0 0 1-8.9 8.4 8.6 8.6 0 0 1-3.6-.8L3 21l1.9-5.4A8.4 8.4 0 1 1 20 11.5Z"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg></span>
+                <strong>Start your first chat</strong><span>Message CIRVIO for help with listings, orders or delivery.</span></div>`;
         }
 
         function markActiveRead() {

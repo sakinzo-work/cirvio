@@ -28,12 +28,8 @@ function getAdminApiBase() {
 let API_BASE = getAdminApiBase();
 
 let TOKEN = localStorage.getItem('cirvio_admin_token') || '';
-const ADMIN_SESSION_API_BASE = localStorage.getItem('cirvio_admin_session_api_base') || '';
-if (TOKEN && ADMIN_SESSION_API_BASE && ADMIN_SESSION_API_BASE !== API_BASE) {
-    localStorage.removeItem('cirvio_admin_token');
-    localStorage.removeItem('cirvio_admin_session_api_base');
-    TOKEN = '';
-}
+// Keep the saved staff token across deployment/API URL updates. A successful
+// refresh below rotates it; a transient 401 must not force every device out.
 let CURRENT_USER = null;
 const ADMIN_PRODUCTS = new Map();
 const ADMIN_MESSAGES = new Map();
@@ -149,7 +145,6 @@ async function api(path, options = {}) {
         });
         const data = await res.json().catch(err => { if (controller.signal.aborted) throw err; return null; });
         if (!res.ok) {
-            if (res.status === 401) endAdminSession('Your session expired. Please sign in again.');
             const error = new Error(data?.message || 'Request failed');
             error.status = res.status;
             throw error;
@@ -271,7 +266,11 @@ async function initAdminSession() {
         }
         endAdminSession('This account is not CIRVIO staff.');
     } catch (error) {
-        if (error.status === 401) return;
+        if (error.status === 401) {
+            document.getElementById('loginError').textContent = 'Your saved session could not be verified yet. Sign in again only if this continues.';
+            document.getElementById('retrySessionBtn').hidden = false;
+            return;
+        }
         document.getElementById('loginError').textContent = error.message || 'Could not connect. Please retry.';
         document.getElementById('retrySessionBtn').hidden = false;
     }
@@ -1311,11 +1310,12 @@ function renderMessageSidePanel(id) {
           <span class="avatar">${iconSvg('user')}</span>
           <div>
             <strong>${esc(sender.name || 'User')}</strong>
-            <span class="sub">${esc(sender.email || sender.phone || '')}</span>
-            <span class="chat-topic">${iconSvg(direct && !message.productTitle ? 'messages' : 'product')} ${esc(product.title || message.productTitle || (direct ? 'Direct message' : 'Product enquiry'))} <small>${direct ? 'Only this user and CIRVIO staff' : (seller.name ? `Seller: ${esc(seller.name)}` : 'Seller unavailable')}</small></span>
+            <span class="chat-subtitle">${esc(sender.email || sender.phone || 'Private CIRVIO conversation')}</span>
+            <span class="chat-topic">${iconSvg(direct && !message.productTitle ? 'messages' : 'product')} <span>${esc(product.title || message.productTitle || (direct ? 'Direct message' : 'Product enquiry'))}</span></span>
+            <span class="chat-privacy">${direct ? 'Private chat with CIRVIO staff' : (seller.name ? `Listing seller: ${esc(seller.name)}` : 'Listing conversation')}</span>
           </div>
         </div>
-        ${sender._id ? `<button type="button" class="row-btn btn-view chat-profile-action" data-view-user="${esc(sender._id)}">View profile</button>` : ''}
+        ${sender._id ? `<button type="button" class="row-btn btn-view chat-profile-action" data-view-user="${esc(sender._id)}">Profile</button>` : ''}
       </div>
       <div class="chat-thread">
         <div class="chat-date"><span>${fmtDate(message.createdAt)}</span></div>

@@ -187,12 +187,14 @@ body.modal-open { overflow: hidden; }
   .chat-header { min-height: 72px; padding: 10px; gap: 8px; }
   .chat-contact { gap: 8px; }
   .chat-contact > .avatar { display: none; }
-  .chat-contact .sub { max-width: 100%; white-space: nowrap; display: block; }
-  .chat-topic { display: block; white-space: normal; max-height: 36px; line-height: 1.4; }
+  .chat-subtitle, .chat-privacy { max-width: 100%; white-space: nowrap; display: block; }
+  .chat-privacy { display: none; }
+  .chat-topic { display: flex; white-space: normal; max-height: 36px; line-height: 1.4; }
   .chat-topic .ui-icon, .chat-topic small { display: none; }
   .chat-thread { padding: 14px 12px; }
   .reply-bubble { max-width: 90%; font-size: 14px; }
-  .chat-input { padding: 10px; gap: 8px; background: var(--bg-soft); }
+  .chat-input { padding: 10px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); gap: 8px; background: var(--bg-soft); }
+  .chat-profile-action { min-width: 58px; padding-inline: 9px; font-size: 12px; }
   .chat-input textarea { padding: 11px; font-size: 16px; max-height: 112px; }
   .chat-input button { min-width: 62px; padding-inline: 12px; }
   .thread-top small { font-size: 10px; white-space: nowrap; }

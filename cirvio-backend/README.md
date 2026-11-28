@@ -15,7 +15,7 @@ cp .env.example .env
 
 Edit `.env`:
 - `MONGO_URI` — your MongoDB connection string (use MongoDB Atlas free tier, or a local `mongodb://localhost:27017/cirvio`)
-- `JWT_SECRET` — any long random string
+- `JWT_SECRET` - a long random string. Set it once in the production host's persistent environment settings and never regenerate it during deploys; changing it invalidates every existing login.
 - `ADMIN_EMAIL` / `ADMIN_PASSWORD` — credentials for your first admin login
 
 ## 2. Create the admin account

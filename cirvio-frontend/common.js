@@ -1213,7 +1213,10 @@ function initAuthLinks() {
 }
 
 function requireCirvioLogin() {
-    if (localStorage.getItem('cirvio_token')) return true;
+    if (localStorage.getItem('cirvio_token')) {
+        window.CirvioAPI?.startSessionKeepAlive?.();
+        return true;
+    }
     const current = location.pathname.split('/').pop() || 'index.html';
     if (current === 'login.html') return true;
     const next = encodeURIComponent(current + location.search + location.hash);

@@ -15,7 +15,7 @@ function signToken(user) {
     const isStaff = ['admin', 'employee'].includes(user.role);
     return jwt.sign({ id: user._id || user.id }, process.env.JWT_SECRET, {
         // Operations sessions renew while the admin app is active; a longer fallback avoids losing review alerts.
-        expiresIn: isStaff ? (process.env.ADMIN_JWT_EXPIRES_IN || '30d') : (process.env.JWT_EXPIRES_IN || '7d')
+        expiresIn: isStaff ? (process.env.ADMIN_JWT_EXPIRES_IN || '180d') : (process.env.JWT_EXPIRES_IN || '90d')
     });
 }
 

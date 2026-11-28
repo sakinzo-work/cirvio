@@ -94,12 +94,11 @@ function normalizeProduct(product = {}) {
 
 const CirvioAPI = {
     pendingRequests: new Map(),
+    sessionRefreshStarted: false,
+    sessionRefreshPromise: null,
     token() {
-        const sessionApiBase = localStorage.getItem('cirvio_session_api_base') || '';
-        if (sessionApiBase && sessionApiBase !== API_BASE) {
-            this.clearSession();
-            return '';
-        }
+        // A frontend/API deployment may change the configured API URL. Keep the
+        // signed-in session so the new deployment can validate and refresh it.
         return localStorage.getItem('cirvio_token') || '';
     },
     setSession(token, user) {
@@ -119,6 +118,7 @@ const CirvioAPI = {
         localStorage.removeItem('cirvio_profile');
         localStorage.removeItem('cirvio_messages');
         localStorage.removeItem('cirvio_notifications');
+        localStorage.removeItem('cirvio_session_refreshed_at');
     },
     async logout() {
         await window.CirvioPush?.disconnect().catch(() => {});
@@ -160,7 +160,8 @@ const CirvioAPI = {
             if (!res.ok) {
                 const err = new Error(data?.message || 'Request failed');
                 err.status = res.status;
-                if (res.status === 401) this.clearSession();
+                // Do not erase a saved login because one request failed during a deploy
+                // or a temporary backend restart. Only an explicit logout clears it.
                 throw err;
             }
             if (!data || typeof data !== 'object') throw new Error('The server returned an invalid response. Please try again.');
@@ -219,8 +220,34 @@ const CirvioAPI = {
         this.setSession(data.token, data.user);
         return data;
     },
+    async refreshSession({ force = false } = {}) {
+        const token = this.token();
+        if (!token || navigator.onLine === false) return false;
+        const lastRefresh = Number(localStorage.getItem('cirvio_session_refreshed_at') || 0);
+        if (!force && Date.now() - lastRefresh < 12 * 60 * 60 * 1000) return true;
+        if (this.sessionRefreshPromise) return this.sessionRefreshPromise;
+        this.sessionRefreshPromise = this.request('/api/auth/refresh', { method: 'POST' })
+            .then(data => {
+                if (!data?.token || !data?.user) throw new Error('Session refresh was not confirmed');
+                this.setSession(data.token, data.user);
+                localStorage.setItem('cirvio_session_refreshed_at', String(Date.now()));
+                return true;
+            })
+            .catch(() => false)
+            .finally(() => { this.sessionRefreshPromise = null; });
+        return this.sessionRefreshPromise;
+    },
+    startSessionKeepAlive() {
+        if (this.sessionRefreshStarted || !this.token()) return;
+        this.sessionRefreshStarted = true;
+        const refresh = () => { if (!document.hidden) this.refreshSession(); };
+        window.addEventListener('visibilitychange', refresh);
+        window.addEventListener('online', refresh);
+        window.setInterval(refresh, 12 * 60 * 60 * 1000);
+        refresh();
+    },
     async ensureSession() {
-        if (this.token()) return this.token();
+        if (this.token()) { this.startSessionKeepAlive(); return this.token(); }
         const next = encodeURIComponent(location.pathname.split('/').pop() + location.search + location.hash);
         window.location.href = `login.html?next=${next}`;
         throw new Error('Please login first');

@@ -6,6 +6,7 @@ const mongoose = require('mongoose');
 const listingNotifications = require('../services/listing-notifications');
 const { createOtp, readOtp } = require('../services/order-otp');
 const { calculateDelivery } = require('../services/delivery-pricing');
+const { routeDistanceKm } = require('../services/delivery-distance');
 
 const router = express.Router();
 
@@ -15,6 +16,7 @@ function positiveWeight(value) {
     return Number.isFinite(weight) && weight >= 0.05 && weight <= 50 ? weight : 0.5;
 }
 function pinForProduct(product) { return String(product.pickupPinCode || '').trim(); }
+function pickupAddressForProduct(product) { return String(product.pickupAddress || product.location || '').trim(); }
 function requestedDelivery(body = {}) {
     const delivery = body.delivery && typeof body.delivery === 'object' ? body.delivery : {};
     return {
@@ -22,12 +24,29 @@ function requestedDelivery(body = {}) {
         pinCode: String(delivery.pinCode ?? body.deliveryPinCode ?? '').trim()
     };
 }
-function priceQuote(orderItems, delivery) {
+async function priceQuote(orderItems, delivery) {
+    if (!delivery.address || delivery.address.length < 8) throw Object.assign(new Error('Enter a complete delivery address with area and landmark'), { status: 400 });
+    const shipments = new Map();
+    orderItems.forEach(item => {
+        const key = String(item.seller);
+        const current = shipments.get(key) || { seller: item.seller, pickupAddress: item.sourcePickupAddress, pickupPinCode: item.sourcePinCode, shipmentWeightKg: 0 };
+        current.shipmentWeightKg += positiveWeight(item.shippingWeightKg) * Number(item.qty || 1);
+        shipments.set(key, current);
+    });
+    const routeSegments = await Promise.all([...shipments.values()].map(async shipment => {
+        if (!shipment.pickupAddress || shipment.pickupAddress.length < 8) throw Object.assign(new Error('This listing needs a complete seller pickup address before it can be ordered'), { status: 400 });
+        if (!/^\d{6}$/.test(shipment.pickupPinCode || '')) throw Object.assign(new Error('This listing needs a seller pickup PIN code before it can be ordered'), { status: 400 });
+        const distanceKm = await routeDistanceKm({
+            originAddress: shipment.pickupAddress, originPinCode: shipment.pickupPinCode,
+            destinationAddress: delivery.address, destinationPinCode: delivery.pinCode
+        });
+        return { seller: shipment.seller, shipmentWeightKg: shipment.shipmentWeightKg, distanceKm };
+    }));
     return calculateDelivery({
         subtotal: orderItems.reduce((total, item) => total + Number(item.price || 0) * Number(item.qty || 1), 0),
         shipmentWeightKg: orderItems.reduce((total, item) => total + positiveWeight(item.shippingWeightKg) * Number(item.qty || 1), 0),
         deliveryPinCode: delivery.pinCode,
-        originPinCodes: orderItems.map(item => item.sourcePinCode)
+        routeSegments
     });
 }
 
@@ -55,7 +74,8 @@ async function collectOrderItems(items, buyerId) {
             qty: 1,
             img: product.images && product.images[0] ? product.images[0] : '',
             shippingWeightKg: positiveWeight(product.shippingWeightKg),
-            sourcePinCode: pinForProduct(product)
+            sourcePinCode: pinForProduct(product),
+            sourcePickupAddress: pickupAddressForProduct(product)
         });
     }
     return orderItems;
@@ -76,6 +96,16 @@ function otpState(order, stage, { revealCode = false } = {}) {
     return state;
 }
 
+function sellerDeliveryView(delivery, sellerId) {
+    const segment = (delivery?.segments || []).find(item => String(item.seller?._id || item.seller) === String(sellerId));
+    if (!segment) return null;
+    return {
+        type: segment.type, quoteStatus: segment.quoteStatus, routeDistanceKm: segment.routeDistanceKm,
+        shipmentWeightKg: segment.shipmentWeightKg, baseFee: segment.baseFee, handlingFee: segment.handlingFee,
+        deliveryDiscount: segment.deliveryDiscount, finalFee: segment.finalFee
+    };
+}
+
 function safeSellingOrder(order, sellerId) {
     const obj = orderObject(order);
     const buyer = obj.buyer && typeof obj.buyer === 'object' ? { _id: obj.buyer._id, name: obj.buyer.name, college: obj.buyer.college } : obj.buyer;
@@ -84,17 +114,19 @@ function safeSellingOrder(order, sellerId) {
         _id: obj._id, buyer, items, totalAmount: items.reduce((total, item) => total + item.price * item.qty, 0), status: obj.status,
         paymentStatus: obj.paymentStatus, dispatchStatus: obj.dispatchStatus, dispatchMode: obj.dispatchMode,
         trackingId: obj.trackingId, dispatchPartner: obj.dispatchPartner, createdAt: obj.createdAt, updatedAt: obj.updatedAt,
-        pickupOtp: otpState(obj, 'pickup', { revealCode: true })
+        delivery: sellerDeliveryView(obj.delivery, sellerId), pickupOtp: otpState(obj, 'pickup', { revealCode: true })
     };
 }
 
 function safeBuyerOrder(order) {
     const obj = orderObject(order);
-    const { pickupOtpHash, pickupOtpCipher, pickupOtpAttempts, deliveryOtpHash, deliveryOtpCipher, deliveryOtpAttempts, ...safe } = obj;
+    const { pickupOtpHash, pickupOtpCipher, pickupOtpAttempts, deliveryOtpHash, deliveryOtpCipher, deliveryOtpAttempts, items, ...safe } = obj;
     const delivery = { ...(obj.delivery || {}) };
-    // A buyer can see their own delivery PIN but never a seller's pickup PIN.
+    // A buyer can see their own delivery PIN but never seller pickup details or per-seller routes.
     delete delivery.originPinCodes;
-    return { ...safe, delivery, pickupOtp: otpState(obj, 'pickup'), deliveryOtp: otpState(obj, 'delivery', { revealCode: true }) };
+    delete delivery.segments;
+    const safeItems = (items || []).map(({ sourcePinCode, sourcePickupAddress, ...item }) => item);
+    return { ...safe, items: safeItems, delivery, pickupOtp: otpState(obj, 'pickup'), deliveryOtp: otpState(obj, 'delivery', { revealCode: true }) };
 }
 
 // POST /api/orders/quote � server-side delivery preview. Product price and weight are always read from the database.
@@ -102,11 +134,12 @@ router.post('/quote', protect, async (req, res, next) => {
     try {
         const orderItems = await collectOrderItems(req.body.items, req.user._id);
         const delivery = requestedDelivery(req.body);
-        const quote = priceQuote(orderItems, delivery);
+        const quote = await priceQuote(orderItems, delivery);
         const subtotal = orderItems.reduce((total, item) => total + item.price * item.qty, 0);
-        res.json({ subtotal, delivery: quote, grandTotal: Number.isFinite(quote.finalFee) ? subtotal + quote.finalFee : null });
+        const buyerQuote = { ...quote }; delete buyerQuote.segments;
+        res.json({ subtotal, delivery: buyerQuote, grandTotal: Number.isFinite(quote.finalFee) ? subtotal + quote.finalFee : null });
     } catch (error) {
-        if (error.status || /delivery|shipment weight/i.test(error.message || '')) return res.status(error.status || 400).json({ message: error.message });
+        if (error.status || /delivery|shipment weight|route|address|pickup/i.test(error.message || '')) return res.status(error.status || 400).json({ message: error.message });
         next(error);
     }
 });
@@ -126,7 +159,7 @@ router.post('/', protect, async (req, res) => {
         const deliveryInput = requestedDelivery(req.body);
         if (!deliveryInput.address) return res.status(400).json({ message: 'Enter the delivery address before placing the order' });
         if (!/^\d{6}$/.test(deliveryInput.pinCode)) return res.status(400).json({ message: 'Enter a valid 6-digit delivery PIN code before placing the order' });
-        const delivery = priceQuote(orderItems, deliveryInput);
+        const delivery = await priceQuote(orderItems, deliveryInput);
         const totalAmount = orderItems.reduce((total, item) => total + item.price * item.qty, 0);
 
         // Validate the entire cart before reserving. Only one buyer can claim each single-copy listing.
@@ -155,7 +188,7 @@ router.post('/', protect, async (req, res) => {
         res.status(201).json({ order: safeBuyerOrder(order) });
     } catch (err) {
         try { await release(); } catch { console.error('Could not release an incomplete checkout reservation'); }
-        if (err.status || /delivery|shipment weight/i.test(err.message || '')) return res.status(err.status || 400).json({ message: err.message });
+        if (err.status || /delivery|shipment weight|route|address|pickup/i.test(err.message || '')) return res.status(err.status || 400).json({ message: err.message });
         res.status(500).json({ message: 'Failed to place order', error: err.message });
     }
 });

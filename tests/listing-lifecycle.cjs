@@ -111,6 +111,8 @@ Notification.findOneAndUpdate = async (filter, update) => { const alert = alerts
 Notification.updateMany = async (filter, update) => alerts.filter(item => matches(item, filter)).forEach(item => apply(item, update));
 push.sendPushNotifications = async (recipients, payload, options) => { deliveries.push({ recipients, payload, options }); };
 process.env.JWT_SECRET = 'isolated-listing-lifecycle-secret';
+process.env.NODE_ENV = 'test';
+process.env.CIRVIO_TEST_ROUTE_DISTANCE_KM = '1.5';
 const app = express(); app.use(express.json());
 app.use('/api/admin', require('../cirvio-backend/routes/admin'));
 app.use('/api/products', require('../cirvio-backend/routes/products'));
@@ -173,9 +175,13 @@ app.use((error, request, response, next) => response.status(500).json({ message:
         failOrder = false;
         assert.equal(products.get(failed).status, 'approved'); assert.equal(products.get(failed).selectedOrder, undefined);
         assert.equal(alerts.length, before, 'Failed or invalid checkouts send no buyer alerts');
+        const routeQuote = await request('/api/orders/quote', users[2], { items: [{ productId: failed }], delivery: { address: '1 Test Road, Test City', pinCode: '400001' } }, 'POST');
+        assert.equal(routeQuote.http, 200); assert.equal(routeQuote.delivery.routeDistanceKm, 1.5); assert.equal(routeQuote.delivery.segments, undefined);
         const results = await Promise.all([checkout([{ productId: failed }]), checkout([{ productId: failed }], users[3])]);
         assert.equal(results.filter(result => result.http === 201).length, 1);
         assert.equal(orders.length, 1);
+        const buyerCheckout = results.find(result => result.http === 201).order;
+        assert.equal(buyerCheckout.delivery.segments, undefined); assert.equal(buyerCheckout.items[0].sourcePickupAddress, undefined);
         assert.equal(alerts.filter(alert => alert.status === 'buyer-selected').length, 1);
         assert.equal(String(products.get(failed).selectedBuyer), String(orders[0].buyer));
         assert.equal((await approve(failed)).http, 409);
@@ -200,6 +206,7 @@ app.use((error, request, response, next) => response.status(500).json({ message:
         const visible = selling.orders.find(order => order._id === String(orders[0]._id));
         assert.equal(visible.items.length, 1); assert.equal(visible.totalAmount, 100);
         assert.equal(visible.deliveryAddress, undefined); assert.equal(visible.adminNotes, undefined);
+        assert.equal(visible.delivery.routeDistanceKm, 1.5); assert.equal(visible.delivery.finalFee, 49);
         assert.equal(visible.buyer.email, undefined); assert.equal(visible.buyer.phone, undefined);
         const publicView = await request('/api/products/' + failed, null);
         assert.equal(publicView.product.selectedBuyer, undefined); assert.equal(publicView.product.selectedOrder, undefined);

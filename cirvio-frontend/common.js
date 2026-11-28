@@ -563,14 +563,17 @@ function renderDeliveryEstimate(quote, message = '') {
         target.innerHTML = '<strong>Courier quote pending</strong><span>Shipment: ' + Number(quote.shipmentWeightKg || 0).toFixed(2) + ' kg. Rs 30 handling is added after CIRVIO confirms the courier rate.</span>';
         return;
     }
-    const route = quote.type === 'local' ? 'Same PIN delivery' : 'Courier / ' + Number(quote.shipmentWeightKg || 0).toFixed(2) + ' kg';
+    const distance = Number(quote.routeDistanceKm || 0);
+    const route = quote.type === 'local'
+        ? 'Local delivery - ' + (distance ? distance.toFixed(1) + ' km route' : 'route calculated')
+        : 'Courier delivery - ' + (distance ? distance.toFixed(1) + ' km route - ' : '') + Number(quote.shipmentWeightKg || 0).toFixed(2) + ' kg';
     const discount = Number(quote.deliveryDiscount || 0);
     target.innerHTML = '<strong>' + route + '</strong><span>Delivery ' + rupees(Number(quote.baseFee || 0) + Number(quote.handlingFee || 0)) + (discount ? ' - discount ' + rupees(discount) : '') + ' = <b>' + rupees(quote.finalFee) + '</b></span><small>' + escapeHTML(quote.customerMessage || '') + '</small>';
 }
 function scheduleDeliveryQuote() { clearTimeout(cartDeliveryQuoteTimer); cartDeliveryQuoteTimer = setTimeout(requestDeliveryQuote, 320); }
 async function requestDeliveryQuote() {
     const items = CirvioStore.getCart(); const delivery = currentDeliveryInput();
-    if (!items.length || !/^\d{6}$/.test(delivery.pinCode)) { cartDeliveryQuoteState = null; renderDeliveryEstimate(null, 'Enter your 6-digit delivery PIN code to see the delivery charge.'); return; }
+    if (!items.length || delivery.address.length < 8 || !/^\d{6}$/.test(delivery.pinCode)) { cartDeliveryQuoteState = null; renderDeliveryEstimate(null, 'Enter your complete address and 6-digit PIN code to see the delivery charge.'); return; }
     if (!window.CirvioAPI?.deliveryQuote) { renderDeliveryEstimate(null, 'Sign in to calculate delivery.'); return; }
     const revision = ++cartDeliveryQuoteRevision; renderDeliveryEstimate(null, 'Calculating delivery...');
     try { const quote = await CirvioAPI.deliveryQuote(items, delivery); if (revision !== cartDeliveryQuoteRevision) return; cartDeliveryQuoteState = quote; renderDeliveryEstimate(quote.delivery); }
@@ -598,7 +601,7 @@ function cartEnsureDrawer() {
         <div class="cd-delivery-fields">
           <label>Delivery PIN code<input id="cdDeliveryPinCode" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{6}" maxlength="6" placeholder="e.g. 400001"></label>
         </div>
-        <p class="cd-delivery-help">Use your full address and 6-digit PIN code. Same seller and buyer PIN gets fixed ₹49 delivery; other PIN codes use packed-weight courier rates. For 5 kg+ orders, CIRVIO confirms the courier quote first.</p>
+        <p class="cd-delivery-help">Enter your complete address and PIN code. CIRVIO calculates the road route from each seller's pickup address. Up to 15 km uses distance slabs; longer routes use packed-weight courier rates. For 5 kg+ orders, CIRVIO confirms the courier quote first.</p>
         <div class="cd-delivery-estimate" id="cdDeliveryEstimate" aria-live="polite">Enter your full address and 6-digit PIN code to see the delivery charge.</div>
       </section>
       <div class="cd-manual-note">No online payment gateway. Admin will confirm payment manually and update dispatch.</div>

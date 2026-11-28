@@ -325,7 +325,15 @@
                 const pickupLine = pickup.verified
                     ? `<div><dt>Pickup OTP</dt><dd>Verified</dd></div>`
                     : (pickup.code ? `<div><dt>Pickup OTP</dt><dd><strong class="handover-otp">${escapeHTML(pickup.code)}</strong><small>Share only with the CIRVIO runner at pickup.</small></dd></div>` : '<div><dt>Pickup OTP</dt><dd>Will be available when CIRVIO prepares the handover.</dd></div>');
-                return `<div class="approval-note approved-note">${order.status === 'cancelled' ? 'This buyer order was cancelled. Contact CIRVIO for the next step.' : 'A buyer placed an order. Keep the pickup OTP private until the CIRVIO runner arrives.'}</div><dl class="buyer-selection-details"><div><dt>Buyer</dt><dd>${escapeHTML(order.buyer?.name || 'Buyer')}</dd></div><div><dt>Order</dt><dd>#${escapeHTML(String(order._id).slice(-8).toUpperCase())} ? ${escapeHTML(order.status || 'placed')}</dd></div><div><dt>Payment</dt><dd>${escapeHTML(order.paymentStatus || 'pending')}</dd></div><div><dt>Dispatch</dt><dd>${escapeHTML(order.dispatchStatus || 'not-dispatched')}</dd></div>${pickupLine}</dl>`;
+                const delivery = order.delivery || {};
+                const routeDistance = Number(delivery.routeDistanceKm || 0);
+                const routeLine = routeDistance
+                    ? `<div><dt>Delivery route</dt><dd>${escapeHTML(routeDistance.toFixed(1))} km &middot; ${escapeHTML(delivery.type === 'local' ? 'local distance slab' : 'courier route')}</dd></div>`
+                    : '';
+                const chargeLine = Number.isFinite(Number(delivery.finalFee))
+                    ? `<div><dt>Delivery charge</dt><dd>Rs ${escapeHTML(delivery.finalFee)}</dd></div>`
+                    : (delivery.quoteStatus === 'needs-courier-quote' ? '<div><dt>Delivery charge</dt><dd>Courier quote pending</dd></div>' : '');
+                return `<div class="approval-note approved-note">${order.status === 'cancelled' ? 'This buyer order was cancelled. Contact CIRVIO for the next step.' : 'A buyer placed an order. Keep the pickup OTP private until the CIRVIO runner arrives.'}</div><dl class="buyer-selection-details"><div><dt>Buyer</dt><dd>${escapeHTML(order.buyer?.name || 'Buyer')}</dd></div><div><dt>Order</dt><dd>#${escapeHTML(String(order._id).slice(-8).toUpperCase())} ? ${escapeHTML(order.status || 'placed')}</dd></div><div><dt>Payment</dt><dd>${escapeHTML(order.paymentStatus || 'pending')}</dd></div><div><dt>Dispatch</dt><dd>${escapeHTML(order.dispatchStatus || 'not-dispatched')}</dd></div>${routeLine}${chargeLine}${pickupLine}</dl>`;
             }
             if (l.status === 'sold') return '<div class="approval-note">This listing is unavailable. Buyer details will appear when its order is confirmed by the server.</div>';
             if (l.status === 'pending') {

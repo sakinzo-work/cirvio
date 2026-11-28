@@ -889,9 +889,11 @@ function deliveryChargeLabel(row) {
 }
 function deliveryOpsSummary(row) {
     const delivery = row.delivery || {};
-    if (delivery.quoteStatus === 'needs-courier-quote') return 'Courier quote needed / ' + Number(delivery.shipmentWeightKg || 0).toFixed(2) + ' kg / Rs 30 handling will be added';
+    const distance = Number(delivery.routeDistanceKm || 0);
+    const routeDetails = distance ? ' / route ' + distance.toFixed(1) + ' km' : '';
+    if (delivery.quoteStatus === 'needs-courier-quote') return 'Courier quote needed / ' + Number(delivery.shipmentWeightKg || 0).toFixed(2) + ' kg' + routeDetails + ' / Rs 30 handling will be added';
     if (!delivery.type) return 'Delivery pricing unavailable for this older order';
-    const route = delivery.type === 'local' ? 'Same PIN delivery' : 'Courier ' + Number(delivery.shipmentWeightKg || 0).toFixed(2) + ' kg';
+    const route = delivery.type === 'local' ? 'Local ' + (distance ? distance.toFixed(1) + ' km' : 'route') : 'Courier ' + Number(delivery.shipmentWeightKg || 0).toFixed(2) + ' kg' + routeDetails;
     return route + ' / fee ' + inr(delivery.finalFee || 0) + (delivery.deliveryDiscount ? ' / discount ' + inr(delivery.deliveryDiscount) : '') + ' / total ' + inr(row.grandTotal ?? (Number(row.subtotal || 0) + Number(delivery.finalFee || 0)));
 }
 

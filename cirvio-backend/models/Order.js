@@ -12,7 +12,9 @@ const orderItemSchema = new mongoose.Schema(
         qty: { type: Number, default: 1, min: 1 },
         img: { type: String, default: '' },
         shippingWeightKg: { type: Number, default: 0.5, min: 0.05 },
-        sourcePinCode: { type: String, default: '' }
+        sourcePinCode: { type: String, default: '' },
+        // Private pickup snapshot, used only for route calculation and staff operations.
+        sourcePickupAddress: { type: String, default: '' }
     },
     { _id: false }
 );
@@ -31,6 +33,19 @@ const orderSchema = new mongoose.Schema(
             deliveryPinCode: { type: String, default: '' },
             originPinCodes: [{ type: String }],
             shipmentWeightKg: { type: Number, default: 0 },
+            routeDistanceKm: { type: Number, default: 0 },
+            segments: [{
+                seller: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+                type: { type: String, enum: ['local', 'courier'], default: 'courier' },
+                quoteStatus: { type: String, enum: ['calculated', 'needs-courier-quote'], default: 'calculated' },
+                routeDistanceKm: { type: Number, default: 0 },
+                shipmentWeightKg: { type: Number, default: 0 },
+                baseFee: { type: Number, default: null },
+                handlingFee: { type: Number, default: 0 },
+                actualCourierRate: { type: Number, default: null },
+                deliveryDiscount: { type: Number, default: 0 },
+                finalFee: { type: Number, default: null }
+            }],
             baseFee: { type: Number, default: null },
             handlingFee: { type: Number, default: 0 },
             actualCourierRate: { type: Number, default: null },

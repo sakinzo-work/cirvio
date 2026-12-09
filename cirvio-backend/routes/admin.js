@@ -14,6 +14,7 @@ const listingNotifications = require('../services/listing-notifications');
 const { openDirectConversation } = require('../services/direct-conversations');
 const { matchesOtp, MAX_ATTEMPTS } = require('../services/order-otp');
 const { applyCourierQuote } = require('../services/delivery-pricing');
+const { routeDistanceKm } = require('../services/delivery-distance');
 
 const router = express.Router();
 const requireAdmin = [adminOnly];
@@ -47,6 +48,29 @@ const PAYMENT_STATUSES = ['pending', 'collected', 'failed', 'refunded'];
 const PAYMENT_MODES = ['manual', 'cash', 'upi', 'bank-transfer', 'other'];
 const DISPATCH_STATUSES = ['not-dispatched', 'packed', 'picked-up', 'in-transit', 'delivered', 'returned'];
 const DISPATCH_MODES = ['pending', 'cirvio-runner', 'seller-drop', 'buyer-pickup', 'courier', 'other'];
+
+function addressText(address = {}) {
+    return [address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).map(value => String(value).trim()).filter(Boolean).join(', ');
+}
+function validLocation(address, pinCode) {
+    return String(address || '').trim().length >= 8 && /^\d{6}$/.test(String(pinCode || '').trim());
+}
+async function staffRoute(origin, destination) {
+    if (!validLocation(origin.address, origin.pinCode) || !validLocation(destination.address, destination.pinCode)) {
+        return { available: false, distanceKm: null, reason: 'A complete address and PIN code are required for this route.' };
+    }
+    try {
+        return {
+            available: true,
+            distanceKm: await routeDistanceKm({
+                originAddress: origin.address, originPinCode: origin.pinCode,
+                destinationAddress: destination.address, destinationPinCode: destination.pinCode
+            })
+        };
+    } catch (error) {
+        return { available: false, distanceKm: null, reason: error.message || 'Route could not be calculated.' };
+    }
+}
 
 
 function otpSummary(order, stage) {
@@ -378,7 +402,7 @@ router.get('/orders', async (req, res) => {
         .select('+pickupOtpHash +pickupOtpCipher +deliveryOtpHash +deliveryOtpCipher')
         .populate('buyer', 'name email college city phone deliveryAddress')
         .populate('items.seller', 'name email college city phone deliveryAddress')
-        .populate('items.product', 'title category images pickupAddress pickupPinCode location shippingWeightKg')
+        .populate('items.product', 'title category images pickupAddress pickupPinCode location shippingWeightKg condition type price originalPrice rentalTerm description classification college')
         .sort({ createdAt: -1 });
     res.json({ count: orders.length, orders: orders.map(safeAdminOrder) });
 });
@@ -388,7 +412,7 @@ async function populateOrder(id) {
         .select('+pickupOtpHash +pickupOtpCipher +deliveryOtpHash +deliveryOtpCipher')
         .populate('buyer', 'name email college city phone deliveryAddress')
         .populate('items.seller', 'name email college city phone deliveryAddress')
-        .populate('items.product', 'title category images status pickupAddress pickupPinCode location shippingWeightKg')
+        .populate('items.product', 'title category images status pickupAddress pickupPinCode location shippingWeightKg condition type price originalPrice rentalTerm description classification college')
         .populate('lastUpdatedBy', 'name email role');
 }
 
@@ -399,7 +423,7 @@ router.get('/purchases', async (req, res) => {
         .select('+pickupOtpHash +pickupOtpCipher +deliveryOtpHash +deliveryOtpCipher')
         .populate('buyer', 'name email college city phone deliveryAddress')
         .populate('items.seller', 'name email college city phone deliveryAddress')
-        .populate('items.product', 'title category images status pickupAddress pickupPinCode location shippingWeightKg')
+        .populate('items.product', 'title category images status pickupAddress pickupPinCode location shippingWeightKg condition type price originalPrice rentalTerm description classification college')
         .sort({ createdAt: -1 })
         .lean();
 
@@ -439,6 +463,25 @@ router.get('/purchases', async (req, res) => {
         });
     });
     res.json({ count: rows.length, purchases: rows });
+});
+
+// Staff-only route information for one purchased item. Exact addresses never leave the admin API.
+router.get('/orders/:id/locations', async (req, res, next) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ message: 'Valid order is required' });
+        const order = await Order.findById(req.params.id).lean();
+        if (!order) return res.status(404).json({ message: 'Order not found' });
+        const productId = String(req.query.productId || '');
+        const item = (order.items || []).find(entry => String(entry.product) === productId) || order.items?.[0];
+        if (!item) return res.status(404).json({ message: 'Order item not found' });
+        const admin = { label: 'CIRVIO operations base', address: addressText(req.user.deliveryAddress), pinCode: String(req.user.deliveryAddress?.pinCode || '').trim() };
+        const seller = { label: 'Seller pickup', address: String(item.sourcePickupAddress || '').trim(), pinCode: String(item.sourcePinCode || '').trim() };
+        const buyer = { label: 'Buyer delivery', address: String(order.deliveryAddress || '').trim(), pinCode: String(order.delivery?.deliveryPinCode || '').trim() };
+        const [adminToSeller, sellerToBuyer, adminToBuyer] = await Promise.all([
+            staffRoute(admin, seller), staffRoute(seller, buyer), staffRoute(admin, buyer)
+        ]);
+        res.json({ locations: { admin, seller, buyer }, routes: { adminToSeller, sellerToBuyer, adminToBuyer } });
+    } catch (error) { next(error); }
 });
 
 function populateAdminThread(query) {

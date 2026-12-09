@@ -218,3 +218,12 @@ body.modal-open { overflow: hidden; }
   .ops-actions { position: sticky; bottom: -14px; margin-inline: -14px; padding: 14px 14px max(14px, env(safe-area-inset-bottom)); background: var(--bg-soft); border-top: 1px solid var(--line); }
   .admin-notice { left: 12px; right: 12px; bottom: max(16px, env(safe-area-inset-bottom)); max-width: none; text-align: center; overflow-wrap: anywhere; }
 }
+
+/* Purchase location details remain readable on narrow phones. */
+@media (max-width: 540px) {
+  .purchase-details-panel { padding: 14px; }
+  .purchase-location-grid, .purchase-route-grid, .purchase-order-facts, .purchase-product-details { grid-template-columns: 1fr; }
+  .purchase-map-head { flex-direction: column; }
+  .purchase-map-card iframe { min-height: 230px; }
+  .purchase-map-tabs .soft-btn { flex: 1 1 100%; }
+}

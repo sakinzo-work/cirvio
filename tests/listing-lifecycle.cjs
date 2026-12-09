@@ -95,7 +95,7 @@ function orderDocument(values) {
     return document;
 }
 Order.findById = key => ({
-    select() { return this; }, populate() { return this; },
+    select() { return this; }, populate() { return this; }, lean() { return this; },
     then(resolve, reject) { return Promise.resolve(orders.find(order => String(order._id) === String(key))).then(value => resolve(value ? orderDocument(value) : null), reject); }
 });
 Order.updateOne = async (filter, update) => orders.filter(order => matches(order, filter)).forEach(order => apply(order, update));
@@ -187,7 +187,12 @@ app.use((error, request, response, next) => response.status(500).json({ message:
         assert.equal(String(products.get(failed).selectedBuyer), String(orders[0].buyer));
         assert.equal((await approve(failed)).http, 409);
         assert.equal((await request('/api/products/' + failed, users[1], { title: 'Cannot edit a selected item' }, 'PUT')).http, 409);
-        console.log('PASS Checkout validation, rollback, competing buyers and no false selection alerts');
+        const routeDetails = await request(`/api/admin/orders/${orders[0]._id}/locations?productId=${failed}`, users[0]);
+        assert.equal(routeDetails.http, 200);
+        assert.equal(routeDetails.locations.seller.address, '1 Seller Road, Test City');
+        assert.equal(routeDetails.routes.adminToSeller.distanceKm, 1.5);
+        assert.equal(routeDetails.routes.sellerToBuyer.distanceKm, 1.5);
+        console.log('PASS Checkout validation, rollback, competing buyers and private staff route details');
 
         const retryProduct = listing(12, 'approved');
         failNotification = true;

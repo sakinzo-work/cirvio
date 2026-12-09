@@ -38,6 +38,7 @@ const pendingReplies = new Set();
 let messageRevision = 0;
 let activeMessageFilter = 'all';
 const ADMIN_PURCHASES = new Map();
+const ADMIN_PURCHASE_ROWS = new Map();
 let adminMessagePollStarted = false;
 let activeTab = 'dashboard';
 let activeMessageId = '';
@@ -852,10 +853,14 @@ async function loadPurchases(options = {}) {
     const { purchases } = await api('/api/admin/purchases', { signal: options.signal });
     if (options.signal?.aborted) return;
     ADMIN_PURCHASES.clear();
+    ADMIN_PURCHASE_ROWS.clear();
     purchases.forEach((row) => ADMIN_PURCHASES.set(String(row.orderId), row));
+    purchases.forEach((row) => ADMIN_PURCHASE_ROWS.set(purchaseRowKey(row), row));
 
-    const rowHtml = (row) => `
-        <tr>
+    const rowHtml = (row) => {
+        const key = purchaseRowKey(row);
+        return `
+        <tr class="purchase-row" data-purchase-key="${esc(key)}" tabindex="0" role="button" aria-label="Open purchase details for ${esc(row.title)}" onclick="openPurchaseDetails('${esc(key)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPurchaseDetails('${esc(key)}')}">
           <td>${fmtDate(row.date)}</td>
           <td class="pair-cell">${row.buyer ? esc(row.buyer.name) : '-'}<span class="sub">${row.buyer ? esc(row.buyer.email) : ''}</span></td>
           <td class="pair-cell">${esc(row.title)}<span class="sub">${row.product ? esc(row.product.category) : ''}</span></td>
@@ -865,8 +870,9 @@ async function loadPurchases(options = {}) {
           <td><span class="badge badge-${paymentBadge(row.paymentStatus)}">${labelStatus(row.paymentStatus)}</span><span class="sub">${labelStatus(row.paymentMode)}</span></td>
           <td><span class="badge badge-${dispatchBadge(row.dispatchStatus)}">${labelStatus(row.dispatchStatus)}</span><span class="sub">${esc(row.trackingId || row.dispatchPartner || row.dispatchMode || '')}</span></td>
           <td><span class="badge badge-${orderBadge(row.orderStatus)}">${labelStatus(row.orderStatus)}</span></td>
-          <td><button class="row-btn btn-view" onclick="openOrderOps('${row.orderId}')">Update</button></td>
+          <td><button class="row-btn btn-view" onclick="event.stopPropagation();openOrderOps('${row.orderId}')">Operations</button></td>
         </tr>`;
+    };
 
     AdminTables.set('purchasesTable', purchases, rowHtml, 'No purchases yet.');
     document.querySelector('#recentPurchasesTable tbody').innerHTML = purchases.length ? purchases.slice(0, 6).map((row) => `
@@ -878,6 +884,79 @@ async function loadPurchases(options = {}) {
           <td>${inr(row.price * row.qty)}</td>
         </tr>`).join('') : emptyRow(5, 'No recent purchases yet.');
     applyActiveSearchFilter();
+}
+
+function purchaseRowKey(row) {
+    return `${String(row.orderId)}:${String(row.product?._id || row.product || row.title || '')}`;
+}
+function routeDistanceLabel(route) {
+    return route?.available && Number.isFinite(Number(route.distanceKm)) ? `${Number(route.distanceKm).toFixed(1)} km` : 'Route unavailable';
+}
+function routeReason(route) { return route?.available ? 'Road distance calculated from saved addresses.' : (route?.reason || 'Set complete addresses and PIN codes to calculate this route.'); }
+function purchaseLocationCard(label, person, location) {
+    const address = location?.address || '';
+    const pin = location?.pinCode ? ` · ${location.pinCode}` : '';
+    return `<article class="purchase-location-card"><span>${esc(label)}</span><strong>${esc(person?.name || label)}</strong><small>${esc(address || 'Address unavailable')}${esc(pin)}</small></article>`;
+}
+function mapsDirectionsEmbedUrl(origin, destination) {
+    return 'https://www.google.com/maps?output=embed&f=d&source=s_d&saddr=' + encodeURIComponent(origin || '') + '&daddr=' + encodeURIComponent(destination || '');
+}
+function setPurchaseMap(locations, routes, kind = 'sellerToBuyer') {
+    const frame = document.getElementById('purchaseMapFrame');
+    const link = document.getElementById('purchaseDirectionLink');
+    const caption = document.getElementById('purchaseMapCaption');
+    if (!frame || !link || !caption) return;
+    const routeMap = {
+        adminToSeller: { from: locations.admin, to: locations.seller, label: 'Admin base → seller pickup' },
+        sellerToBuyer: { from: locations.seller, to: locations.buyer, label: 'Seller pickup → buyer delivery' },
+        adminToBuyer: { from: locations.admin, to: locations.buyer, label: 'Admin base → buyer delivery' }
+    };
+    const selected = routeMap[kind] || routeMap.sellerToBuyer;
+    document.querySelectorAll('[data-purchase-map]').forEach(button => button.classList.toggle('active', button.dataset.purchaseMap === kind));
+    if (!selected.from?.address || !selected.to?.address) {
+        frame.removeAttribute('src');
+        caption.textContent = selected.label + ': add the saved address and PIN code to view this map.';
+        link.removeAttribute('href');
+        link.setAttribute('aria-disabled', 'true');
+        return;
+    }
+    frame.src = mapsDirectionsEmbedUrl(selected.from.address, selected.to.address);
+    link.href = mapsDirectionsUrl(selected.from.address, selected.to.address);
+    link.removeAttribute('aria-disabled');
+    caption.textContent = `${selected.label} · ${routeDistanceLabel(routes[kind])}. ${routeReason(routes[kind])}`;
+}
+async function openPurchaseDetails(key) {
+    const row = ADMIN_PURCHASE_ROWS.get(String(key));
+    const panel = document.getElementById('purchaseDetailsPanel');
+    if (!row || !panel) return;
+    document.querySelectorAll('.purchase-row').forEach(element => element.classList.toggle('selected', element.dataset.purchaseKey === key));
+    panel.innerHTML = '<div class="purchase-details-loading"><span class="spinner"></span><strong>Loading purchase details and delivery routes…</strong></div>';
+    try {
+        const productId = row.product?._id || row.product || '';
+        const detail = await api(`/api/admin/orders/${encodeURIComponent(row.orderId)}/locations?productId=${encodeURIComponent(productId)}`);
+        if (ADMIN_PURCHASE_ROWS.get(String(key)) !== row) return;
+        const image = row.product?.images?.[0] || row.img || '';
+        const product = row.product || {};
+        const originalPrice = Number(product.originalPrice || 0);
+        const sellingPrice = Number(row.price || product.price || 0);
+        const studyDetails = Object.values(product.classification || {}).filter(Boolean).join(' ? ');
+        panel.innerHTML = `
+          <div class="purchase-detail-head"><div><span class="eyebrow">Purchase details</span><h3>${esc(row.title || 'Listing')}</h3><p>Order #${esc(String(row.orderId).slice(-8).toUpperCase())}</p></div><button type="button" class="soft-btn" id="closePurchaseDetails">Close</button></div>
+          <article class="purchase-product-summary">${image ? `<img src="${esc(image)}" alt="${esc(row.title || 'Product')}" loading="lazy">` : '<span class="purchase-product-placeholder">No image</span>'}<div><strong>${esc(row.title || 'Product')}</strong><span>${esc(product.category || 'Uncategorised')} ? ${esc(product.condition || 'Condition not set')} ? Qty ${esc(row.qty || 1)}</span><b>Selling ${inr(sellingPrice)}${originalPrice ? ` ? Original ${inr(originalPrice)}` : ''}</b></div></article>
+          <div class="purchase-product-details"><span>Type <b>${esc(labelStatus(product.type || 'sell'))}</b></span><span>Weight <b>${esc(product.shippingWeightKg || row.delivery?.shipmentWeightKg || 0.5)} kg</b></span>${product.rentalTerm ? `<span>Rental <b>${esc(labelStatus(product.rentalTerm))}</b></span>` : ''}${studyDetails ? `<span class="purchase-detail-wide">Study details <b>${esc(studyDetails)}</b></span>` : ''}${product.description ? `<span class="purchase-detail-wide">Description <b>${esc(product.description)}</b></span>` : ''}</div>
+          <div class="purchase-order-facts"><span>Payment <b>${esc(labelStatus(row.paymentStatus))}</b></span><span>Dispatch <b>${esc(labelStatus(row.dispatchStatus))}</b></span><span>Delivery <b>${esc(deliveryChargeLabel(row))}</b></span></div>
+          <div class="purchase-location-grid">${purchaseLocationCard('Admin base', CURRENT_USER, detail.locations.admin)}${purchaseLocationCard('Seller pickup', row.seller, detail.locations.seller)}${purchaseLocationCard('Buyer delivery', row.buyer, detail.locations.buyer)}</div>
+          <div class="purchase-route-grid"><article><span>Admin → seller</span><strong>${routeDistanceLabel(detail.routes.adminToSeller)}</strong><small>${esc(routeReason(detail.routes.adminToSeller))}</small></article><article><span>Seller → buyer</span><strong>${routeDistanceLabel(detail.routes.sellerToBuyer)}</strong><small>${esc(routeReason(detail.routes.sellerToBuyer))}</small></article><article><span>Admin → buyer</span><strong>${routeDistanceLabel(detail.routes.adminToBuyer)}</strong><small>${esc(routeReason(detail.routes.adminToBuyer))}</small></article></div>
+          <section class="purchase-map-card"><div class="purchase-map-head"><div><span class="eyebrow">Directions</span><p id="purchaseMapCaption"></p></div><a id="purchaseDirectionLink" class="row-btn btn-view" target="_blank" rel="noopener">Open in Maps</a></div><div class="purchase-map-tabs"><button type="button" class="soft-btn" data-purchase-map="adminToSeller">Admin → seller</button><button type="button" class="soft-btn active" data-purchase-map="sellerToBuyer">Seller → buyer</button><button type="button" class="soft-btn" data-purchase-map="adminToBuyer">Admin → buyer</button></div><iframe id="purchaseMapFrame" title="Purchase delivery route map" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></section>
+          <div class="purchase-detail-actions"><button type="button" class="row-btn btn-approve" id="openPurchaseOperations">Open operations</button></div>`;
+        panel.querySelector('#closePurchaseDetails').addEventListener('click', () => { panel.innerHTML = '<div class="purchase-details-empty"><strong>Purchase details closed</strong><p>Select another purchase row to view routes and delivery information.</p></div>'; document.querySelectorAll('.purchase-row').forEach(element => element.classList.remove('selected')); });
+        panel.querySelector('#openPurchaseOperations').addEventListener('click', () => openOrderOps(row.orderId));
+        panel.querySelectorAll('[data-purchase-map]').forEach(button => button.addEventListener('click', () => setPurchaseMap(detail.locations, detail.routes, button.dataset.purchaseMap)));
+        setPurchaseMap(detail.locations, detail.routes);
+    } catch (error) {
+        panel.innerHTML = `<div class="purchase-details-empty"><strong>Could not load route details</strong><p>${esc(error.message || 'Please try again.')}</p><button type="button" class="soft-btn" id="retryPurchaseDetails">Retry</button></div>`;
+        panel.querySelector('#retryPurchaseDetails')?.addEventListener('click', () => openPurchaseDetails(key));
+    }
 }
 
 function deliveryChargeLabel(row) {
@@ -2124,3 +2203,4 @@ window.viewListingImages = viewListingImages;
 window.handleMessageRowClick = handleMessageRowClick;
 window.openMessageReply = openMessageReply;
 window.openOrderOps = openOrderOps;
+window.openPurchaseDetails = openPurchaseDetails;

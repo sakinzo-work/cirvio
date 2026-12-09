@@ -28,10 +28,10 @@ router.get('/', async (req, res, next) => {
             Notification.countDocuments({ recipient: req.user._id, readAt: null })
         ]);
         res.json({ notifications: notifications.map(notification => ({
-            id: String(notification._id), backendId: String(notification._id), type: 'listing', status: notification.status,
-            productId: String(notification.product), orderId: notification.order ? String(notification.order) : undefined,
+            id: String(notification._id), backendId: String(notification._id), type: notification.type || 'listing', status: notification.status,
+            productId: notification.product ? String(notification.product) : undefined, orderId: notification.order ? String(notification.order) : undefined,
             title: notification.title, text: notification.text, read: !!notification.readAt, createdAt: notification.createdAt,
-            link: 'status.html?listing=' + encodeURIComponent(notification.product)
+            link: notification.type === 'account' ? 'profile.html#settings' : 'status.html?listing=' + encodeURIComponent(notification.product)
         })), unreadCount });
     } catch (error) { next(error); }
 });

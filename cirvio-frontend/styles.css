@@ -5038,6 +5038,9 @@ footer {
 .cd-delivery-help { margin: 8px 0; line-height: 1.45; }
 .cd-delivery-estimate { display: grid; gap: 3px; padding: 9px; border-radius: 9px; background: #f3f0e7; color: var(--charcoal); font-size: .76rem; line-height: 1.35; }
 .cd-delivery-estimate strong { color: var(--olive-deep); }
+.cd-saved-address { display: grid; gap: 5px; margin-top: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 9px; background: #fff; color: var(--charcoal); font-size: .76rem; line-height: 1.4; }
+.cd-saved-address strong { color: var(--olive-deep); }
+.cd-saved-address a { color: var(--olive-deep); font-weight: 700; text-decoration: underline; }
 .buyer-delivery-summary { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 12px 0 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--sand-light); color: var(--muted); font-size: .76rem; }
 .buyer-delivery-summary strong { color: var(--olive-deep); }
 .buyer-delivery-summary.pending { display: grid; gap: 4px; }

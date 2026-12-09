@@ -553,7 +553,11 @@ let cartDeliveryQuoteTimer;
 let cartDeliveryQuoteRevision = 0;
 function rupees(value) { return 'Rs ' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
 function currentDeliveryInput() {
-    return { address: (document.getElementById('cdAddress')?.value || '').trim(), pinCode: (document.getElementById('cdDeliveryPinCode')?.value || '').trim() };
+    const address = CirvioStore.getProfile()?.deliveryAddress || {};
+    return {
+        address: [address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ').trim(),
+        pinCode: String(address.pinCode || '').trim()
+    };
 }
 function renderDeliveryEstimate(quote, message = '') {
     const target = document.getElementById('cdDeliveryEstimate');
@@ -597,12 +601,12 @@ function cartEnsureDrawer() {
       <div class="cd-total-row"><span>Items subtotal</span><span id="cdSubtotal">Rs 0</span></div>
       <section class="cd-delivery" aria-labelledby="cdDeliveryHeading">
         <div class="cd-delivery-heading"><strong id="cdDeliveryHeading">Delivery details</strong><span>Price calculated securely</span></div>
-        <textarea class="cd-address" id="cdAddress" placeholder="Full delivery address, building and landmark" aria-label="Full delivery address"></textarea>
+        <div class="cd-saved-address" id="cdSavedAddress" aria-live="polite"></div>
         <div class="cd-delivery-fields">
-          <label>Delivery PIN code<input id="cdDeliveryPinCode" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{6}" maxlength="6" placeholder="e.g. 400001"></label>
+          <label>Saved delivery PIN code<input id="cdDeliveryPinCode" readonly aria-readonly="true" placeholder="Set in Profile"></label>
         </div>
-        <p class="cd-delivery-help">Enter your complete address and PIN code. CIRVIO calculates the road route from each seller's pickup address. Up to 15 km uses distance slabs; longer routes use packed-weight courier rates. For 5 kg+ orders, CIRVIO confirms the courier quote first.</p>
-        <div class="cd-delivery-estimate" id="cdDeliveryEstimate" aria-live="polite">Enter your full address and 6-digit PIN code to see the delivery charge.</div>
+        <p class="cd-delivery-help">Checkout uses your saved address. CIRVIO calculates the road route from each seller's pickup address. Up to 15 km uses distance slabs; longer routes use packed-weight courier rates.</p>
+        <div class="cd-delivery-estimate" id="cdDeliveryEstimate" aria-live="polite">Loading your saved delivery address...</div>
       </section>
       <div class="cd-manual-note">No online payment gateway. Admin will confirm payment manually and update dispatch.</div>
       <button class="btn btn-terracotta cd-place-btn" id="cdPlaceBtn" style="width:100%;justify-content:center;">Place Order</button>
@@ -643,7 +647,6 @@ function cartEnsureDrawer() {
         }
     });
 
-    ['cdAddress', 'cdDeliveryPinCode'].forEach(id => document.getElementById(id).addEventListener('input', scheduleDeliveryQuote));
     document.getElementById('cdPlaceBtn').addEventListener('click', cartPlaceOrder);
     document.getElementById('cdSuccessClose').addEventListener('click', cartClose);
 }
@@ -687,7 +690,15 @@ function renderCartDrawer() {
     </div>
   `).join('');
     document.getElementById('cdSubtotal').textContent = rupees(cartTotal());
-    if (document.getElementById('cdDeliveryPinCode')?.value.trim()) scheduleDeliveryQuote();
+    const address = currentDeliveryInput();
+    const saved = document.getElementById('cdSavedAddress');
+    const pin = document.getElementById('cdDeliveryPinCode');
+    if (pin) pin.value = address.pinCode;
+    if (saved) saved.innerHTML = address.address && /^\d{6}$/.test(address.pinCode)
+        ? `<strong>Delivering to saved address</strong><span>${escapeHTML(address.address)}</span><a href="profile.html#settings">Change address</a>`
+        : '<strong>Delivery address needed</strong><span>Set your complete address and PIN code in Profile before checkout.</span><a href="profile.html#settings">Set delivery address</a>';
+    if (address.address && /^\d{6}$/.test(address.pinCode)) scheduleDeliveryQuote();
+    else renderDeliveryEstimate(null, 'Set your saved delivery address and PIN code in Profile to see delivery charges.');
 }
 
 function cartOpen() {
@@ -716,8 +727,7 @@ async function cartPlaceOrder() {
     if (button) { button.disabled = true; button.textContent = 'Placing order...'; }
     try {
         const delivery = currentDeliveryInput();
-        if (!delivery.address) throw new Error('Enter the full delivery address.');
-        if (!/^\d{6}$/.test(delivery.pinCode)) throw new Error('Enter a valid 6-digit delivery PIN code.');
+        if (!delivery.address || !/^\d{6}$/.test(delivery.pinCode)) throw new Error('Set your saved delivery address and PIN code in Profile before checkout.');
         checkoutResult = await CirvioAPI.checkout(items, delivery);
         if (!checkoutResult.order?._id) throw new Error('The server did not confirm your order. Please check your orders before retrying.');
     } catch (err) {

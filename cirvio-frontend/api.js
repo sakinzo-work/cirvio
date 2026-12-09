@@ -277,11 +277,11 @@ const CirvioAPI = {
         if (data.user) localStorage.setItem('cirvio_profile', JSON.stringify(data.user));
         return data;
     },
-    async updatePreferences(education, interests) {
+    async updatePreferences(education, interests, deliveryAddress) {
         await this.ensureSession();
         const data = await this.request('/api/auth/me/preferences', {
             method: 'PUT',
-            body: JSON.stringify({ education, interests })
+            body: JSON.stringify({ education, interests, deliveryAddress })
         });
         if (data.user) localStorage.setItem('cirvio_profile', JSON.stringify(data.user));
         return data;

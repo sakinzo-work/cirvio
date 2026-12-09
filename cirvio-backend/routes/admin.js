@@ -376,8 +376,8 @@ router.delete('/products/:id', requireAdmin, async (req, res) => {
 router.get('/orders', async (req, res) => {
     const orders = await Order.find()
         .select('+pickupOtpHash +pickupOtpCipher +deliveryOtpHash +deliveryOtpCipher')
-        .populate('buyer', 'name email college city phone')
-        .populate('items.seller', 'name email college city phone')
+        .populate('buyer', 'name email college city phone deliveryAddress')
+        .populate('items.seller', 'name email college city phone deliveryAddress')
         .populate('items.product', 'title category images pickupAddress pickupPinCode location shippingWeightKg')
         .sort({ createdAt: -1 });
     res.json({ count: orders.length, orders: orders.map(safeAdminOrder) });
@@ -386,8 +386,8 @@ router.get('/orders', async (req, res) => {
 async function populateOrder(id) {
     return Order.findById(id)
         .select('+pickupOtpHash +pickupOtpCipher +deliveryOtpHash +deliveryOtpCipher')
-        .populate('buyer', 'name email college city phone')
-        .populate('items.seller', 'name email college city phone')
+        .populate('buyer', 'name email college city phone deliveryAddress')
+        .populate('items.seller', 'name email college city phone deliveryAddress')
         .populate('items.product', 'title category images status pickupAddress pickupPinCode location shippingWeightKg')
         .populate('lastUpdatedBy', 'name email role');
 }
@@ -397,8 +397,8 @@ async function populateOrder(id) {
 router.get('/purchases', async (req, res) => {
     const orders = await Order.find()
         .select('+pickupOtpHash +pickupOtpCipher +deliveryOtpHash +deliveryOtpCipher')
-        .populate('buyer', 'name email college city phone')
-        .populate('items.seller', 'name email college city phone')
+        .populate('buyer', 'name email college city phone deliveryAddress')
+        .populate('items.seller', 'name email college city phone deliveryAddress')
         .populate('items.product', 'title category images status pickupAddress pickupPinCode location shippingWeightKg')
         .sort({ createdAt: -1 })
         .lean();
@@ -422,6 +422,8 @@ router.get('/purchases', async (req, res) => {
                 deliveryOtp: otpSummary(order, 'delivery'),
                 adminNotes: order.adminNotes || '',
                 deliveryAddress: order.deliveryAddress || '',
+                sellerPickupAddress: item.sourcePickupAddress || item.product?.pickupAddress || item.product?.location || '',
+                sellerPickupPinCode: item.sourcePinCode || item.product?.pickupPinCode || '',
                 delivery: order.delivery || {},
                 subtotal: order.totalAmount || 0,
                 grandTotal: order.grandTotal,

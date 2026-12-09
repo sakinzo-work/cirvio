@@ -9,12 +9,13 @@ const User = require('../cirvio-backend/models/User');
 const push = require('../cirvio-backend/services/message-notifications');
 const lifecycle = require('../cirvio-backend/services/listing-notifications');
 const id = n => n.toString(16).padStart(24, '0');
+const address = { line1: '1 Test Road', city: 'Test City', state: 'Maharashtra', pinCode: '400001' };
 const users = [
-    { _id: id(1), role: 'admin', status: 'active', name: 'Staff' },
-    { _id: id(2), role: 'user', status: 'active', name: 'Seller' },
-    { _id: id(3), role: 'user', status: 'active', name: 'Buyer', phone: 'private-phone', email: 'private@example.test' },
-    { _id: id(4), role: 'user', status: 'active', name: 'Other buyer' },
-    { _id: id(5), role: 'user', status: 'active', name: 'Other seller' }
+    { _id: id(1), role: 'admin', status: 'active', name: 'Staff', deliveryAddress: address },
+    { _id: id(2), role: 'user', status: 'active', name: 'Seller', deliveryAddress: address },
+    { _id: id(3), role: 'user', status: 'active', name: 'Buyer', phone: 'private-phone', email: 'private@example.test', deliveryAddress: address },
+    { _id: id(4), role: 'user', status: 'active', name: 'Other buyer', deliveryAddress: address },
+    { _id: id(5), role: 'user', status: 'active', name: 'Other seller', deliveryAddress: address }
 ];
 const products = new Map(); const orders = []; const alerts = []; const deliveries = [];
 let failOrder = false; let failNotification = false; let sequence = 100;

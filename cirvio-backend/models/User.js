@@ -11,6 +11,18 @@ const educationSchema = new mongoose.Schema({
     year: { type: String, default: '' }
 }, { _id: false });
 
+const deliveryAddressSchema = new mongoose.Schema({
+    line1: { type: String, default: '', trim: true, maxlength: 180 },
+    line2: { type: String, default: '', trim: true, maxlength: 180 },
+    landmark: { type: String, default: '', trim: true, maxlength: 120 },
+    city: { type: String, default: '', trim: true, maxlength: 100 },
+    state: { type: String, default: '', trim: true, maxlength: 100 },
+    pinCode: { type: String, default: '', trim: true, match: /^$|^\d{6}$/ },
+    latitude: { type: Number, default: null },
+    longitude: { type: Number, default: null },
+    geocodedAt: { type: Date, default: null }
+}, { _id: false });
+
 const userSchema = new mongoose.Schema(
     {
         name: { type: String, required: true, trim: true },
@@ -23,6 +35,8 @@ const userSchema = new mongoose.Schema(
         photo: { type: String, default: '' },
         education: { type: educationSchema, default: () => ({}) },
         interests: [{ type: String, trim: true, maxlength: 100 }],
+        deliveryAddress: { type: deliveryAddressSchema, default: () => ({}) },
+        addressReminderSentAt: { type: Date, default: null },
         onboardingCompleted: { type: Boolean, default: false },
         authProvider: { type: String, enum: ['password', 'google', 'phone'], default: 'password' },
         passwordSet: { type: Boolean, default: true },

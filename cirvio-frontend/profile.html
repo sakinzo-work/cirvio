@@ -357,6 +357,14 @@
                                 <input type="text" id="setCollege" required>
                             </div>
                         </div>
+                        <section class="settings-section delivery-address-settings" aria-labelledby="deliveryAddressTitle">
+                            <h3 id="deliveryAddressTitle">Saved delivery address</h3>
+                            <p class="form-sub">Private to you and CIRVIO operations. Checkout uses this address to calculate the seller-to-buyer route.</p>
+                            <div class="field-group"><label for="setAddressLine1">Home / building address</label><input type="text" id="setAddressLine1" maxlength="180" autocomplete="address-line1" required></div>
+                            <div class="field-row"><div class="field-group"><label for="setAddressLine2">Area / locality</label><input type="text" id="setAddressLine2" maxlength="180" autocomplete="address-line2"></div><div class="field-group"><label for="setAddressLandmark">Landmark</label><input type="text" id="setAddressLandmark" maxlength="120"></div></div>
+                            <div class="field-row"><div class="field-group"><label for="setAddressCity">City</label><input type="text" id="setAddressCity" maxlength="100" autocomplete="address-level2" required></div><div class="field-group"><label for="setAddressState">State</label><input type="text" id="setAddressState" maxlength="100" autocomplete="address-level1" required></div></div>
+                            <div class="field-group"><label for="setAddressPin">PIN code</label><input type="text" id="setAddressPin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="postal-code" required></div>
+                        </section>
                         <div class="field-row">
                             <div class="field-group">
                                 <label for="setCourse">Course</label>
@@ -526,6 +534,13 @@
             document.getElementById('setCity').value = profileIsPublic ? '' : (p.city || '');
             document.getElementById('setEmail').value = profileIsPublic ? '' : (p.email || '');
             document.getElementById('setPhone').value = profileIsPublic ? '' : (p.phone || '');
+            const address = p.deliveryAddress || {};
+            document.getElementById('setAddressLine1').value = profileIsPublic ? '' : (address.line1 || '');
+            document.getElementById('setAddressLine2').value = profileIsPublic ? '' : (address.line2 || '');
+            document.getElementById('setAddressLandmark').value = profileIsPublic ? '' : (address.landmark || '');
+            document.getElementById('setAddressCity').value = profileIsPublic ? '' : (address.city || p.city || '');
+            document.getElementById('setAddressState').value = profileIsPublic ? '' : (address.state || '');
+            document.getElementById('setAddressPin').value = profileIsPublic ? '' : (address.pinCode || '');
             document.querySelector('.profile-actions').style.display = profileIsPublic ? 'none' : '';
             document.getElementById('profileTabs').style.display = profileIsPublic ? 'none' : '';
             document.querySelector('.profile-stats').style.display = profileIsPublic ? 'none' : '';
@@ -826,6 +841,15 @@
             p.city = document.getElementById('setCity').value.trim();
             p.email = document.getElementById('setEmail').value.trim();
             p.phone = document.getElementById('setPhone').value.trim();
+            p.deliveryAddress = {
+                line1: document.getElementById('setAddressLine1').value.trim(),
+                line2: document.getElementById('setAddressLine2').value.trim(),
+                landmark: document.getElementById('setAddressLandmark').value.trim(),
+                city: document.getElementById('setAddressCity').value.trim(),
+                state: document.getElementById('setAddressState').value.trim(),
+                pinCode: document.getElementById('setAddressPin').value.trim()
+            };
+            if (p.deliveryAddress.line1.length < 5 || !p.deliveryAddress.city || !p.deliveryAddress.state || !/^\d{6}$/.test(p.deliveryAddress.pinCode)) { showToast('Enter your complete delivery address and 6-digit PIN code'); return; }
             CirvioStore.setProfile(p);
             try {
                 if (window.CirvioAPI) await CirvioAPI.updateProfile(p);

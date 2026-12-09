@@ -330,7 +330,7 @@
                             <div class="field-group">
                                 <label for="itemPickupPinCode">Pickup PIN code</label>
                                 <input type="text" id="itemPickupPinCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="e.g. 400001" required>
-                                <div class="hint">Same buyer and seller PIN code gets a fixed ₹49 local delivery rate.</div>
+                                <div class="hint">Your saved pickup address is used to calculate the seller-to-buyer road distance at checkout.</div>
                                 <div class="field-error">Enter a valid 6-digit pickup PIN code.</div>
                             </div>
                             <div class="field-group">
@@ -699,6 +699,10 @@
             document.getElementById(id).addEventListener('input', updatePreview);
             document.getElementById(id).addEventListener('change', updatePreview);
         });
+        const savedDeliveryAddress = CirvioStore.getProfile()?.deliveryAddress || {};
+        const savedPickupAddress = [savedDeliveryAddress.line1, savedDeliveryAddress.line2, savedDeliveryAddress.landmark, savedDeliveryAddress.city, savedDeliveryAddress.state].filter(Boolean).join(', ');
+        if (savedPickupAddress) document.getElementById('itemLoc').value = savedPickupAddress;
+        if (/^\d{6}$/.test(String(savedDeliveryAddress.pinCode || ''))) document.getElementById('itemPickupPinCode').value = savedDeliveryAddress.pinCode;
         updatePreview();
 
         /* ---------- validation + submit ---------- */

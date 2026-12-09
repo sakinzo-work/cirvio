@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const https = require('https');
 const User = require('../models/User');
 const Product = require('../models/Product');
+const Notification = require('../models/Notification');
 const { protect } = require('../middleware/auth');
 const { normalizeEducationProfile, normalizeInterests } = require('../services/listing-categories');
 
@@ -33,6 +34,7 @@ function sendUser(user) {
         photo: user.photo,
         education: user.education || {},
         interests: Array.isArray(user.interests) ? user.interests : [],
+        deliveryAddress: user.deliveryAddress || {},
         onboardingCompleted: user.onboardingCompleted === true,
         authProvider: user.authProvider,
         passwordSet: user.passwordSet !== false,
@@ -42,6 +44,23 @@ function sendUser(user) {
         trustRatingCount: ratings.length,
         createdAt: user.createdAt
     };
+}
+
+function normalizeDeliveryAddress(input = {}) {
+    const source = input && typeof input === 'object' ? input : {};
+    const clean = (key, max = 180) => String(source[key] || '').trim().replace(/\s+/g, ' ').slice(0, max);
+    const pinCode = clean('pinCode', 6);
+    if (!/^\d{6}$/.test(pinCode)) throw new Error('Enter a valid 6-digit PIN code');
+    const result = {
+        line1: clean('line1'), line2: clean('line2'), landmark: clean('landmark', 120),
+        city: clean('city', 100), state: clean('state', 100), pinCode
+    };
+    if (result.line1.length < 5 || !result.city || !result.state) throw new Error('Enter your house/building, city, state and PIN code');
+    return result;
+}
+
+function deliveryAddressText(address = {}) {
+    return [address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ');
 }
 
 function sendPublicUser(user, viewerId = '') {
@@ -64,8 +83,24 @@ function sendPublicUser(user, viewerId = '') {
 }
 
 function issueSession(user, res, status = 200, extra = {}) {
+    queueDeliveryAddressReminder(user);
     const token = signToken(user);
     return res.status(status).json({ token, user: sendUser(user), ...extra });
+}
+
+function hasDeliveryAddress(address = {}) {
+    return String(address.line1 || '').trim().length >= 5 && /^\d{6}$/.test(String(address.pinCode || '').trim());
+}
+
+function queueDeliveryAddressReminder(user) {
+    if (!user || hasDeliveryAddress(user.deliveryAddress) || ['admin', 'employee'].includes(user.role)) return;
+    Notification.create({
+        recipient: user._id,
+        eventKey: `delivery-address-required:${user._id}`,
+        type: 'account', status: 'address-required',
+        title: 'Set your delivery address',
+        text: 'Add your saved address and PIN code to calculate delivery charges automatically.'
+    }).catch(error => { if (error?.code !== 11000) console.warn('Address reminder could not be created'); });
 }
 
 function allowedGoogleAudiences() {
@@ -384,7 +419,13 @@ router.put('/me', protect, async (req, res) => {
         if (updates.photo && updates.photo.length > 1500000) {
             return res.status(400).json({ message: 'Profile photo is too large' });
         }
+        if (req.body.deliveryAddress !== undefined) {
+            const deliveryAddress = normalizeDeliveryAddress(req.body.deliveryAddress);
+            updates.deliveryAddress = { ...deliveryAddress, latitude: null, longitude: null, geocodedAt: null };
+            if (!updates.city) updates.city = deliveryAddress.city;
+        }
         const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true, runValidators: true });
+        if (updates.deliveryAddress) await Notification.updateMany({ recipient: req.user._id, type: 'account', status: 'address-required', readAt: null }, { $set: { readAt: new Date() } });
         res.json({ user: sendUser(user) });
     } catch (err) {
         res.status(500).json({ message: 'Profile update failed', error: err.message });
@@ -396,9 +437,11 @@ router.put('/me/preferences', protect, async (req, res) => {
     try {
         const education = normalizeEducationProfile(req.body.education);
         const interests = normalizeInterests(req.body.interests);
+        const deliveryAddress = normalizeDeliveryAddress(req.body.deliveryAddress);
         const user = await User.findByIdAndUpdate(req.user._id, {
-            $set: { education, interests, onboardingCompleted: true }
+            $set: { education, interests, deliveryAddress: { ...deliveryAddress, latitude: null, longitude: null, geocodedAt: null }, city: deliveryAddress.city, onboardingCompleted: true }
         }, { new: true, runValidators: true });
+        await Notification.updateMany({ recipient: req.user._id, type: 'account', status: 'address-required', readAt: null }, { $set: { readAt: new Date() } });
         res.json({ user: sendUser(user) });
     } catch (err) {
         res.status(400).json({ message: err.message || 'Could not save your preferences' });

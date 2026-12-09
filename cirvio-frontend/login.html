@@ -730,8 +730,8 @@
                     </svg>
                 </div>
                 <div>
-                    <h3 id="preferenceTitle">Find books for your course</h3>
-                    <p>Tell us your current class or course and what you want to explore. CIRVIO will prioritise matching listings.</p>
+                    <h3 id="preferenceTitle">Set up your CIRVIO account</h3>
+                    <p>Add your study preferences and delivery address. Your address stays private and lets CIRVIO calculate delivery from seller to buyer.</p>
                 </div>
             </div>
             <form id="preferenceForm" novalidate>
@@ -742,6 +742,26 @@
                     </select>
                 </div>
                 <div id="preferenceEducationFields"></div>
+                <div class="field-group">
+                    <label for="preferenceAddressLine1">Home / building address</label>
+                    <input class="auth-input" id="preferenceAddressLine1" maxlength="180" autocomplete="address-line1" placeholder="Flat, building, street" required>
+                </div>
+                <div class="field-group">
+                    <label for="preferenceAddressLine2">Area / locality <span class="optional">Optional</span></label>
+                    <input class="auth-input" id="preferenceAddressLine2" maxlength="180" autocomplete="address-line2" placeholder="Area or locality">
+                </div>
+                <div class="field-group">
+                    <label for="preferenceLandmark">Landmark <span class="optional">Optional</span></label>
+                    <input class="auth-input" id="preferenceLandmark" maxlength="120" placeholder="Nearby landmark">
+                </div>
+                <div class="field-row">
+                    <div class="field-group"><label for="preferenceAddressCity">City</label><input class="auth-input" id="preferenceAddressCity" maxlength="100" autocomplete="address-level2" required></div>
+                    <div class="field-group"><label for="preferenceAddressState">State</label><input class="auth-input" id="preferenceAddressState" maxlength="100" autocomplete="address-level1" required></div>
+                </div>
+                <div class="field-group">
+                    <label for="preferenceAddressPin">PIN code</label>
+                    <input class="auth-input" id="preferenceAddressPin" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit PIN code" required>
+                </div>
                 <div class="field-group">
                     <label>Your interests</label>
                     <p class="form-sub">Choose at least one category. You can choose up to 8.</p>
@@ -887,6 +907,13 @@
             preferenceStatus.textContent = 'Loading study options...';
             preferenceStatus.className = 'auth-note';
             preferenceOverlay.classList.add('open');
+            const address = pendingPreferenceUser.deliveryAddress || {};
+            document.getElementById('preferenceAddressLine1').value = address.line1 || '';
+            document.getElementById('preferenceAddressLine2').value = address.line2 || '';
+            document.getElementById('preferenceLandmark').value = address.landmark || '';
+            document.getElementById('preferenceAddressCity').value = address.city || pendingPreferenceUser.city || '';
+            document.getElementById('preferenceAddressState').value = address.state || '';
+            document.getElementById('preferenceAddressPin').value = address.pinCode || '';
             try {
                 if (!preferenceTaxonomy) preferenceTaxonomy = await CirvioAPI.request('/api/products/categories');
                 const current = pendingPreferenceUser.education || {};
@@ -917,16 +944,29 @@
                 year: document.getElementById('preferenceYear')?.value || ''
             };
             const interests = [...preferenceInterests.querySelectorAll('input:checked')].map(input => input.value);
+            const deliveryAddress = {
+                line1: document.getElementById('preferenceAddressLine1').value.trim(),
+                line2: document.getElementById('preferenceAddressLine2').value.trim(),
+                landmark: document.getElementById('preferenceLandmark').value.trim(),
+                city: document.getElementById('preferenceAddressCity').value.trim(),
+                state: document.getElementById('preferenceAddressState').value.trim(),
+                pinCode: document.getElementById('preferenceAddressPin').value.trim()
+            };
             if (!education.level || !interests.length) {
                 preferenceStatus.textContent = 'Choose your current class or course and at least one interest.';
+                preferenceStatus.className = 'auth-note error';
+                return;
+            }
+            if (deliveryAddress.line1.length < 5 || !deliveryAddress.city || !deliveryAddress.state || !/^\d{6}$/.test(deliveryAddress.pinCode)) {
+                preferenceStatus.textContent = 'Enter your complete address, city, state and 6-digit PIN code.';
                 preferenceStatus.className = 'auth-note error';
                 return;
             }
             try {
                 preferenceSubmit.disabled = true;
                 preferenceSubmit.textContent = 'Saving...';
-                const data = await CirvioAPI.updatePreferences(education, interests);
-                const user = data.user || { ...pendingPreferenceUser, education, interests, onboardingCompleted: true };
+                const data = await CirvioAPI.updatePreferences(education, interests, deliveryAddress);
+                const user = data.user || { ...pendingPreferenceUser, education, interests, deliveryAddress, onboardingCompleted: true };
                 preferenceOverlay.classList.remove('open');
                 finishLogin(user);
             } catch (error) {

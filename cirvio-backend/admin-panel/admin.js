@@ -950,6 +950,11 @@ function ensureOrderOpsModal() {
             <div><span class="ops-otp-kicker">Delivery pricing</span><h4 id="opsDeliveryHeading">Delivery charge</h4><p id="opsDeliverySummary"></p></div>
             <div class="ops-delivery-quote" id="opsDeliveryQuote" hidden><label>Actual courier rate<input id="opsActualCourierRate" type="number" min="1" step="1" placeholder="Courier amount"></label><button type="button" class="row-btn btn-approve" id="opsSaveCourierQuote">Confirm courier quote</button></div>
           </section>
+          <section class="ops-route-map" aria-labelledby="opsRouteMapHeading">
+            <div class="ops-route-map-head"><div><span class="ops-otp-kicker">Staff-only location view</span><h4 id="opsRouteMapHeading">Delivery map</h4><p id="opsRouteMapSummary">Open the seller-to-buyer route used for this order.</p></div><a id="opsRouteDirections" class="row-btn btn-view" target="_blank" rel="noopener">Open route</a></div>
+            <div class="ops-map-tabs" role="group" aria-label="Map location"><button type="button" class="soft-btn active" data-ops-map="route">Buyer route</button><button type="button" class="soft-btn" data-ops-map="seller">Seller pickup</button><button type="button" class="soft-btn" data-ops-map="buyer">Buyer address</button><button type="button" class="soft-btn" data-ops-map="admin">Admin base</button></div>
+            <iframe id="opsRouteMapFrame" title="Order delivery map" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+          </section>
           <section class="ops-otp-panel" aria-labelledby="opsOtpHeading">
             <div><span class="ops-otp-kicker">Secure handover</span><h4 id="opsOtpHeading">Verify order OTPs</h4><p id="opsOtpHelp">Verify pickup first. A valid pickup OTP starts dispatch automatically; delivery OTP completes the order.</p></div>
             <div class="ops-otp-grid">
@@ -981,6 +986,7 @@ function ensureOrderOpsModal() {
     document.getElementById('opsClose').addEventListener('click', closeOrderOps);
     document.getElementById('opsSave').addEventListener('click', saveOrderOps);
     document.getElementById('opsSaveCourierQuote').addEventListener('click', saveCourierQuote);
+    modal.querySelectorAll('[data-ops-map]').forEach(button => button.addEventListener('click', () => renderOrderMap(ADMIN_PURCHASES.get(activeOrderOpsId), button.dataset.opsMap)));
     modal.querySelectorAll('[data-otp-stage]').forEach(button => button.addEventListener('click', () => verifyOrderOtp(button.dataset.otpStage)));
     modal.addEventListener('click', (e) => {
         if (e.target === modal) closeOrderOps();
@@ -1065,6 +1071,7 @@ function openOrderOps(orderId) {
     document.getElementById('opsAdminNotes').value = row.adminNotes || '';
     document.getElementById('opsStatus').textContent = '';
     renderDeliveryOps(row);
+    renderOrderMap(row, 'route');
     renderOrderOtpState(row);
     document.getElementById('orderOpsModal').classList.add('open');
 }
@@ -1078,6 +1085,29 @@ function renderDeliveryOps(row) {
     const input = document.getElementById('opsActualCourierRate');
     if (input) input.value = delivery.actualCourierRate || '';
 }
+function mapsSearchUrl(query) { return 'https://www.google.com/maps?output=embed&q=' + encodeURIComponent(query || 'India'); }
+function mapsDirectionsUrl(origin, destination) { return 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(origin || '') + '&destination=' + encodeURIComponent(destination || '') + '&travelmode=driving'; }
+function staffBaseAddress() {
+    const address = CURRENT_USER?.deliveryAddress || {};
+    return [address.line1, address.line2, address.landmark, address.city, address.state, address.pinCode].filter(Boolean).join(', ');
+}
+function renderOrderMap(row, mode = 'route') {
+    if (!row) return;
+    const seller = row.sellerPickupAddress || [row.seller?.deliveryAddress?.line1, row.seller?.deliveryAddress?.city, row.seller?.deliveryAddress?.state, row.seller?.deliveryAddress?.pinCode].filter(Boolean).join(', ');
+    const buyer = row.deliveryAddress || [row.buyer?.deliveryAddress?.line1, row.buyer?.deliveryAddress?.city, row.buyer?.deliveryAddress?.state, row.buyer?.deliveryAddress?.pinCode].filter(Boolean).join(', ');
+    const admin = staffBaseAddress();
+    const delivery = row.delivery || {};
+    const frame = document.getElementById('opsRouteMapFrame');
+    const summary = document.getElementById('opsRouteMapSummary');
+    const routeLink = document.getElementById('opsRouteDirections');
+    if (!frame || !summary || !routeLink) return;
+    document.querySelectorAll('[data-ops-map]').forEach(button => button.classList.toggle('active', button.dataset.opsMap === mode));
+    if (mode === 'seller') { frame.src = mapsSearchUrl(seller); summary.textContent = seller ? 'Seller pickup address. This remains visible only to CIRVIO staff.' : 'Seller pickup address is unavailable for this older order.'; routeLink.href = seller ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(seller) : '#'; }
+    else if (mode === 'buyer') { frame.src = mapsSearchUrl(buyer); summary.textContent = buyer ? 'Buyer delivery address. This remains visible only to CIRVIO staff.' : 'Buyer address is unavailable for this older order.'; routeLink.href = buyer ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(buyer) : '#'; }
+    else if (mode === 'admin') { frame.src = mapsSearchUrl(admin); summary.textContent = admin ? 'Your saved CIRVIO operations base.' : 'Set your staff delivery address in Settings to show the admin base.'; routeLink.href = admin ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(admin) : '#'; }
+    else { frame.src = mapsSearchUrl(buyer || seller); summary.textContent = seller && buyer ? `Seller to buyer route: ${Number(delivery.routeDistanceKm || 0).toFixed(1)} km used for the delivery charge.` : 'Address data is unavailable for this older order.'; routeLink.href = seller && buyer ? mapsDirectionsUrl(seller, buyer) : '#'; }
+}
+
 async function saveCourierQuote() {
     if (!activeOrderOpsId) return;
     const input = document.getElementById('opsActualCourierRate');
@@ -1550,6 +1580,10 @@ function ensureSettingsPanel() {
             <label>Phone<input id="staffPhone" value="${esc(CURRENT_USER?.phone || '')}" placeholder="Phone"></label>
             <label>City<input id="staffCity" value="${esc(CURRENT_USER?.city || '')}" placeholder="City"></label>
             <label>College / Team<input id="staffCollege" value="${esc(CURRENT_USER?.college || '')}" placeholder="Team or campus"></label>
+            <label class="staff-address-wide">Operations base address<input id="staffAddressLine1" value="${esc(CURRENT_USER?.deliveryAddress?.line1 || '')}" placeholder="Building, street, area"></label>
+            <label>Base city<input id="staffAddressCity" value="${esc(CURRENT_USER?.deliveryAddress?.city || CURRENT_USER?.city || '')}" placeholder="City"></label>
+            <label>Base state<input id="staffAddressState" value="${esc(CURRENT_USER?.deliveryAddress?.state || '')}" placeholder="State"></label>
+            <label>Base PIN<input id="staffAddressPin" value="${esc(CURRENT_USER?.deliveryAddress?.pinCode || '')}" inputmode="numeric" maxlength="6" placeholder="6-digit PIN"></label>
           </div>
           <div class="settings-actions">
             <button class="row-btn btn-approve" id="saveStaffProfileBtn">Save Profile</button>
@@ -1692,6 +1726,13 @@ async function saveStaffProfile() {
         city: document.getElementById('staffCity').value.trim(),
         college: document.getElementById('staffCollege').value.trim()
     };
+    const deliveryAddress = {
+        line1: document.getElementById('staffAddressLine1').value.trim(),
+        city: document.getElementById('staffAddressCity').value.trim(),
+        state: document.getElementById('staffAddressState').value.trim(),
+        pinCode: document.getElementById('staffAddressPin').value.trim()
+    };
+    if (Object.values(deliveryAddress).some(Boolean)) payload.deliveryAddress = deliveryAddress;
     try {
         const data = await api('/api/auth/me', { method: 'PUT', body: JSON.stringify(payload) });
         CURRENT_USER = data.user;

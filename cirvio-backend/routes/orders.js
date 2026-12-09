@@ -24,6 +24,15 @@ function requestedDelivery(body = {}) {
         pinCode: String(delivery.pinCode ?? body.deliveryPinCode ?? '').trim()
     };
 }
+function savedDeliveryAddress(user = {}) {
+    const address = user.deliveryAddress || {};
+    const line = [address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ');
+    return { address: line, pinCode: String(address.pinCode || '').trim() };
+}
+function hasSavedDeliveryAddress(user = {}) {
+    const delivery = savedDeliveryAddress(user);
+    return delivery.address.length >= 8 && /^\d{6}$/.test(delivery.pinCode);
+}
 async function priceQuote(orderItems, delivery) {
     if (!delivery.address || delivery.address.length < 8) throw Object.assign(new Error('Enter a complete delivery address with area and landmark'), { status: 400 });
     const shipments = new Map();
@@ -133,7 +142,8 @@ function safeBuyerOrder(order) {
 router.post('/quote', protect, async (req, res, next) => {
     try {
         const orderItems = await collectOrderItems(req.body.items, req.user._id);
-        const delivery = requestedDelivery(req.body);
+        if (!hasSavedDeliveryAddress(req.user)) throw Object.assign(new Error('Set your saved delivery address and PIN code in Profile before calculating delivery'), { status: 400 });
+        const delivery = savedDeliveryAddress(req.user);
         const quote = await priceQuote(orderItems, delivery);
         const subtotal = orderItems.reduce((total, item) => total + item.price * item.qty, 0);
         const buyerQuote = { ...quote }; delete buyerQuote.segments;
@@ -156,9 +166,8 @@ router.post('/', protect, async (req, res) => {
     }
     try {
         const orderItems = await collectOrderItems(req.body.items, req.user._id);
-        const deliveryInput = requestedDelivery(req.body);
-        if (!deliveryInput.address) return res.status(400).json({ message: 'Enter the delivery address before placing the order' });
-        if (!/^\d{6}$/.test(deliveryInput.pinCode)) return res.status(400).json({ message: 'Enter a valid 6-digit delivery PIN code before placing the order' });
+        if (!hasSavedDeliveryAddress(req.user)) return res.status(400).json({ message: 'Set your saved delivery address and PIN code in Profile before placing an order' });
+        const deliveryInput = savedDeliveryAddress(req.user);
         const delivery = await priceQuote(orderItems, deliveryInput);
         const totalAmount = orderItems.reduce((total, item) => total + item.price * item.qty, 0);
 

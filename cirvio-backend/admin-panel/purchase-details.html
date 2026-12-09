@@ -1,0 +1,30 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#00181b">
+<title>Purchase Route · CIRVIO Admin</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/admin-panel-192.png">
+<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="admin-mobile.css">
+</head>
+<body class="purchase-route-page">
+  <header class="purchase-route-topbar">
+    <a class="purchase-route-back" href="index.html#purchases" aria-label="Back to purchases">← <span>Purchases</span></a>
+    <div class="purchase-route-brand"><img src="cirvio-logo-footer.png" alt="CIRVIO"><span>Purchase route</span></div>
+    <span id="purchaseRouteUser" class="purchase-route-user"></span>
+  </header>
+  <main class="purchase-route-layout" id="purchaseRouteApp" aria-live="polite">
+    <section class="purchase-route-map-pane">
+      <div class="purchase-route-map-head"><div><span class="eyebrow">Live delivery route</span><h1 id="purchaseRouteTitle">Loading purchase…</h1><p id="purchaseRouteCaption">Preparing seller-to-buyer directions.</p></div><a id="purchaseRouteExternal" class="row-btn btn-view" target="_blank" rel="noopener">Open Maps</a></div>
+      <div class="purchase-route-switcher" role="group" aria-label="Route to display"><button type="button" data-route="adminToSeller">Admin → seller</button><button type="button" class="active" data-route="sellerToBuyer">Seller → buyer</button><button type="button" data-route="adminToBuyer">Admin → buyer</button></div>
+      <iframe id="purchaseRouteMap" title="Purchase route map" loading="eager" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      <div id="purchaseRouteMapNote" class="purchase-route-map-note">The map displays saved, staff-only delivery addresses.</div>
+    </section>
+    <aside id="purchaseRouteData" class="purchase-route-data-pane"><div class="purchase-route-loading"><span class="spinner"></span><strong>Loading product and delivery data…</strong></div></aside>
+  </main>
+  <script src="purchase-details.js"></script>
+</body>
+</html>

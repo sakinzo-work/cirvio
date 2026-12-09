@@ -277,6 +277,12 @@ const CirvioAPI = {
         if (data.user) localStorage.setItem('cirvio_profile', JSON.stringify(data.user));
         return data;
     },
+    async lookupDeliveryLocation(latitude, longitude) {
+        await this.ensureSession();
+        return this.request('/api/auth/me/delivery-location', {
+            method: 'POST', body: JSON.stringify({ latitude, longitude })
+        });
+    },
     async updatePreferences(education, interests, deliveryAddress) {
         await this.ensureSession();
         const data = await this.request('/api/auth/me/preferences', {

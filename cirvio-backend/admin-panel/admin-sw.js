@@ -1,5 +1,5 @@
 /* Cache public application files only. Staff API responses never enter Cache Storage. */
-const CACHE = 'cirvio-admin-shell-v14';
+const CACHE = 'cirvio-admin-shell-v15';
 const ROOT = self.registration.scope;
 const FILES = [
     'index.html', 'purchase-details.html', 'purchase-details.js', 'offline.html', 'admin.css', 'admin-mobile.css', 'admin.js',

@@ -384,6 +384,30 @@ function maybeShowWebsitePushPrompt() {
     prompt.showModal();
 }
 
+function needsDeliveryAddress(profile = {}) {
+    const address = profile.deliveryAddress || {};
+    return String(address.line1 || '').trim().length < 5 || !/^\d{6}$/.test(String(address.pinCode || '').trim());
+}
+
+function showDeliveryAddressPrompt() {
+    const profile = CirvioStore.getProfile();
+    if (!CirvioAPI.token() || ['admin', 'employee'].includes(profile.role) || !needsDeliveryAddress(profile)) return;
+    if (location.pathname.endsWith('/login.html') || location.pathname.endsWith('/profile.html') || document.getElementById('deliveryAddressPrompt') || document.querySelector('dialog[open], .modal-overlay.open')) return;
+    const prompt = document.createElement('dialog');
+    prompt.id = 'deliveryAddressPrompt';
+    prompt.className = 'notification-enable-prompt delivery-address-prompt';
+    prompt.innerHTML = `
+        <div class="notification-prompt-icon" aria-hidden="true">⌖</div>
+        <h2>Add your delivery address</h2>
+        <p>Save your address and PIN code so CIRVIO can calculate the road distance from a seller's pickup address to your delivery address.</p>
+        <p class="notification-prompt-note">You can use your current GPS location, review the address, and save it in Profile.</p>
+        <div class="notification-prompt-actions"><button type="button" class="btn btn-outline" data-address-later>Later</button><a class="btn btn-primary" href="profile.html#settings">Add address</a></div>`;
+    document.body.appendChild(prompt);
+    prompt.querySelector('[data-address-later]').addEventListener('click', () => prompt.close());
+    prompt.addEventListener('close', () => prompt.remove());
+    prompt.showModal();
+}
+
 function setupWebsitePush() {
     if (websitePushLoading || window.CirvioPush) return;
     websitePushLoading = true;
@@ -1327,6 +1351,7 @@ function initCirvioChrome(pageKey) {
     registerCirvioSW();
     startListingNotificationPoll();
     applySiteMedia();
+    window.setTimeout(showDeliveryAddressPrompt, 700);
     if (pageKey) markActiveNav(pageKey);
 }
 

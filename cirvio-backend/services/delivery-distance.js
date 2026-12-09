@@ -38,18 +38,49 @@ async function geocodeAddress(address, pinCode) {
     return point;
 }
 
-async function routeDistanceKm({ originAddress, originPinCode, destinationAddress, destinationPinCode }) {
+async function routeDetails({ originAddress, originPinCode, destinationAddress, destinationPinCode }) {
     const testDistance = Number(process.env.CIRVIO_TEST_ROUTE_DISTANCE_KM);
-    if (process.env.NODE_ENV === 'test' && Number.isFinite(testDistance) && testDistance > 0) return Math.round(testDistance * 100) / 100;
+    if (process.env.NODE_ENV === 'test' && Number.isFinite(testDistance) && testDistance > 0) {
+        return { distanceKm: Math.round(testDistance * 100) / 100, origin: null, destination: null, geometry: [] };
+    }
     const [origin, destination] = await Promise.all([
         geocodeAddress(originAddress, originPinCode),
         geocodeAddress(destinationAddress, destinationPinCode)
     ]);
     const endpoint = String(process.env.DELIVERY_ROUTER_URL || 'https://router.project-osrm.org/route/v1/driving').replace(/\/$/, '');
-    const route = await requestJson(`${endpoint}/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=false&alternatives=false&steps=false`);
+    const route = await requestJson(`${endpoint}/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=full&geometries=geojson&alternatives=false&steps=false`);
     const meters = Number(route?.routes?.[0]?.distance);
     if (!Number.isFinite(meters) || meters <= 0) throw createDeliveryError('A delivery route could not be calculated for these addresses. Check both addresses and try again.');
-    return Math.round((meters / 1000) * 100) / 100;
+    const geometry = Array.isArray(route?.routes?.[0]?.geometry?.coordinates)
+        ? route.routes[0].geometry.coordinates.filter(point => Array.isArray(point) && validCoordinate(point[0]) && validCoordinate(point[1])).map(([lon, lat]) => [Number(lon), Number(lat)])
+        : [];
+    return { distanceKm: Math.round((meters / 1000) * 100) / 100, origin, destination, geometry };
 }
 
-module.exports = { routeDistanceKm, geocodeAddress };
+async function routeDistanceKm(details) {
+    return (await routeDetails(details)).distanceKm;
+}
+
+async function reverseGeocodeLocation(latitude, longitude) {
+    const lat = Number(latitude);
+    const lon = Number(longitude);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+        throw createDeliveryError('Your current location is invalid. Please try again.');
+    }
+    const endpoint = String(process.env.DELIVERY_REVERSE_GEOCODER_URL || 'https://nominatim.openstreetmap.org/reverse').replace(/\/$/, '');
+    const params = new URLSearchParams({ format: 'jsonv2', addressdetails: '1', zoom: '18', lat: String(lat), lon: String(lon) });
+    const result = await requestJson(`${endpoint}?${params.toString()}`, { headers: { Accept: 'application/json', 'User-Agent': process.env.DELIVERY_USER_AGENT || 'CIRVIO delivery calculator' } });
+    const address = result?.address || {};
+    const line1 = [address.house_number, address.road || address.pedestrian || address.footway || address.residential].filter(Boolean).join(', ') || String(address.amenity || address.building || address.neighbourhood || result?.display_name?.split(',')?.[0] || '').trim();
+    const city = address.city || address.town || address.village || address.municipality || address.county || '';
+    const state = address.state || address.state_district || '';
+    const pinCode = String(address.postcode || '').match(/\d{6}/)?.[0] || '';
+    if (!line1) throw createDeliveryError('We could not identify an address for this location. Please enter it manually.');
+    return {
+        line1, line2: String(address.suburb || address.neighbourhood || address.quarter || '').trim(),
+        landmark: String(address.amenity || address.building || address.shop || '').trim(), city: String(city).trim(), state: String(state).trim(), pinCode,
+        latitude: lat, longitude: lon, geocodedAt: new Date()
+    };
+}
+
+module.exports = { routeDistanceKm, routeDetails, geocodeAddress, reverseGeocodeLocation };

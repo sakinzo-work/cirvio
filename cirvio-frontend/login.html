@@ -762,6 +762,7 @@
                     <label for="preferenceAddressPin">PIN code</label>
                     <input class="auth-input" id="preferenceAddressPin" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit PIN code" required>
                 </div>
+                <div class="field-group"><button class="auth-switch" type="button" id="usePreferenceCurrentLocation">Use my current location</button><p class="form-sub" id="preferenceLocationStatus" role="status" aria-live="polite">We will fill the address from GPS for you to review.</p></div>
                 <div class="field-group">
                     <label>Your interests</label>
                     <p class="form-sub">Choose at least one category. You can choose up to 8.</p>
@@ -822,6 +823,7 @@
         let googleLoginUser = null;
         let pendingPreferenceUser = null;
         let preferenceTaxonomy = null;
+        let preferenceDeliveryCoordinates = null;
 
         const statusText = document.getElementById('statusText');
         const authTitle = document.getElementById('authTitle');
@@ -908,6 +910,7 @@
             preferenceStatus.className = 'auth-note';
             preferenceOverlay.classList.add('open');
             const address = pendingPreferenceUser.deliveryAddress || {};
+            preferenceDeliveryCoordinates = Number.isFinite(Number(address.latitude)) && Number.isFinite(Number(address.longitude)) ? { latitude: Number(address.latitude), longitude: Number(address.longitude), geocodedAt: address.geocodedAt || new Date().toISOString() } : null;
             document.getElementById('preferenceAddressLine1').value = address.line1 || '';
             document.getElementById('preferenceAddressLine2').value = address.line2 || '';
             document.getElementById('preferenceLandmark').value = address.landmark || '';
@@ -932,6 +935,27 @@
             }
         }
 
+        document.getElementById('usePreferenceCurrentLocation').addEventListener('click', () => {
+            const status = document.getElementById('preferenceLocationStatus');
+            if (!navigator.geolocation) { status.textContent = 'Location is not supported here. Enter your address manually.'; return; }
+            status.textContent = 'Finding your current location…';
+            navigator.geolocation.getCurrentPosition(async position => {
+                try {
+                    const result = await CirvioAPI.lookupDeliveryLocation(position.coords.latitude, position.coords.longitude);
+                    const address = result.deliveryAddress || {};
+                    const fields = { preferenceAddressLine1: 'line1', preferenceAddressLine2: 'line2', preferenceLandmark: 'landmark', preferenceAddressCity: 'city', preferenceAddressState: 'state', preferenceAddressPin: 'pinCode' };
+                    Object.entries(fields).forEach(([id, key]) => { document.getElementById(id).value = address[key] || ''; });
+                    preferenceDeliveryCoordinates = { latitude: address.latitude, longitude: address.longitude, geocodedAt: address.geocodedAt };
+                    status.textContent = 'Address found. Review it, add your flat/building if needed, then save.';
+                } catch (error) { status.textContent = error.message || 'Could not find an address. Please enter it manually.'; }
+            }, error => {
+                status.textContent = error.code === 1 ? 'Allow location access to fill your address, or enter it manually.' : 'Could not get your location. Please try again or enter it manually.';
+            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 });
+        });
+        ['preferenceAddressLine1', 'preferenceAddressLine2', 'preferenceLandmark', 'preferenceAddressCity', 'preferenceAddressState', 'preferenceAddressPin'].forEach(id => {
+            document.getElementById(id).addEventListener('input', () => { preferenceDeliveryCoordinates = null; });
+        });
+
         document.getElementById('preferenceForm').addEventListener('submit', async (event) => {
             event.preventDefault();
             const education = {
@@ -950,7 +974,8 @@
                 landmark: document.getElementById('preferenceLandmark').value.trim(),
                 city: document.getElementById('preferenceAddressCity').value.trim(),
                 state: document.getElementById('preferenceAddressState').value.trim(),
-                pinCode: document.getElementById('preferenceAddressPin').value.trim()
+                pinCode: document.getElementById('preferenceAddressPin').value.trim(),
+                ...(preferenceDeliveryCoordinates || {})
             };
             if (!education.level || !interests.length) {
                 preferenceStatus.textContent = 'Choose your current class or course and at least one interest.';

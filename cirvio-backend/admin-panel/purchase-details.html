@@ -9,22 +9,24 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/admin-panel-192.png">
 <link rel="stylesheet" href="admin.css">
 <link rel="stylesheet" href="admin-mobile.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIINfQ3LlnMZ1t9sPAt8kC+BxOqU6wVr8P4=" crossorigin="">
 </head>
 <body class="purchase-route-page">
   <header class="purchase-route-topbar">
     <a class="purchase-route-back" href="index.html#purchases" aria-label="Back to purchases">← <span>Purchases</span></a>
-    <div class="purchase-route-brand"><img src="cirvio-logo-footer.png" alt="CIRVIO"><span>Purchase route</span></div>
+    <div class="purchase-route-brand"><img src="cirvio-logo-footer.png" alt="CIRVIO"><span><b>Operations</b><small>Purchase route</small></span></div>
     <span id="purchaseRouteUser" class="purchase-route-user"></span>
   </header>
   <main class="purchase-route-layout" id="purchaseRouteApp" aria-live="polite">
     <section class="purchase-route-map-pane">
       <div class="purchase-route-map-head"><div><span class="eyebrow">Live delivery route</span><h1 id="purchaseRouteTitle">Loading purchase…</h1><p id="purchaseRouteCaption">Preparing seller-to-buyer directions.</p></div><a id="purchaseRouteExternal" class="row-btn btn-view" target="_blank" rel="noopener">Open Maps</a></div>
       <div class="purchase-route-switcher" role="group" aria-label="Route to display"><button type="button" data-route="adminToSeller">Admin → seller</button><button type="button" class="active" data-route="sellerToBuyer">Seller → buyer</button><button type="button" data-route="adminToBuyer">Admin → buyer</button></div>
-      <iframe id="purchaseRouteMap" title="Purchase route map" loading="eager" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      <div id="purchaseRouteMap" class="purchase-route-map" role="region" aria-label="Purchase route map"></div>
       <div id="purchaseRouteMapNote" class="purchase-route-map-note">The map displays saved, staff-only delivery addresses.</div>
     </section>
     <aside id="purchaseRouteData" class="purchase-route-data-pane"><div class="purchase-route-loading"><span class="spinner"></span><strong>Loading product and delivery data…</strong></div></aside>
   </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="purchase-details.js"></script>
 </body>
 </html>

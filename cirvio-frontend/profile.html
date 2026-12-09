@@ -364,6 +364,7 @@
                             <div class="field-row"><div class="field-group"><label for="setAddressLine2">Area / locality</label><input type="text" id="setAddressLine2" maxlength="180" autocomplete="address-line2"></div><div class="field-group"><label for="setAddressLandmark">Landmark</label><input type="text" id="setAddressLandmark" maxlength="120"></div></div>
                             <div class="field-row"><div class="field-group"><label for="setAddressCity">City</label><input type="text" id="setAddressCity" maxlength="100" autocomplete="address-level2" required></div><div class="field-group"><label for="setAddressState">State</label><input type="text" id="setAddressState" maxlength="100" autocomplete="address-level1" required></div></div>
                             <div class="field-group"><label for="setAddressPin">PIN code</label><input type="text" id="setAddressPin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="postal-code" required></div>
+                            <div class="address-location-action"><button type="button" class="btn btn-outline" id="useCurrentLocation">Use current location</button><p id="currentLocationStatus" class="form-sub" role="status" aria-live="polite">Use GPS to fill your address, then review it before saving.</p></div>
                         </section>
                         <div class="field-row">
                             <div class="field-group">
@@ -508,6 +509,7 @@
         const ownProfile = CirvioStore.getProfile();
         let profileIsPublic = !!requestedUserId && String(requestedUserId) !== String(ownProfile.id || ownProfile._id || '');
         let profileSubject = profileIsPublic ? {} : null;
+        let profileDeliveryCoordinates = null;
 
         function discountPct(p) {
             if (p.type === 'rent' || !p.orig || p.price === 0 || p.orig <= p.price) return null;
@@ -535,6 +537,7 @@
             document.getElementById('setEmail').value = profileIsPublic ? '' : (p.email || '');
             document.getElementById('setPhone').value = profileIsPublic ? '' : (p.phone || '');
             const address = p.deliveryAddress || {};
+            profileDeliveryCoordinates = Number.isFinite(Number(address.latitude)) && Number.isFinite(Number(address.longitude)) ? { latitude: Number(address.latitude), longitude: Number(address.longitude), geocodedAt: address.geocodedAt || new Date().toISOString() } : null;
             document.getElementById('setAddressLine1').value = profileIsPublic ? '' : (address.line1 || '');
             document.getElementById('setAddressLine2').value = profileIsPublic ? '' : (address.line2 || '');
             document.getElementById('setAddressLandmark').value = profileIsPublic ? '' : (address.landmark || '');
@@ -832,6 +835,27 @@
         document.getElementById('refreshOrdersBtn').addEventListener('click', loadBuyerOrders);
 
         /* ---------- settings form ---------- */
+        document.getElementById('useCurrentLocation').addEventListener('click', () => {
+            const status = document.getElementById('currentLocationStatus');
+            if (!navigator.geolocation) { status.textContent = 'Location is not supported in this browser. Enter your address manually.'; return; }
+            status.textContent = 'Finding your current location…';
+            navigator.geolocation.getCurrentPosition(async position => {
+                try {
+                    const result = await CirvioAPI.lookupDeliveryLocation(position.coords.latitude, position.coords.longitude);
+                    const address = result.deliveryAddress || {};
+                    const fields = { setAddressLine1: 'line1', setAddressLine2: 'line2', setAddressLandmark: 'landmark', setAddressCity: 'city', setAddressState: 'state', setAddressPin: 'pinCode' };
+                    Object.entries(fields).forEach(([id, key]) => { document.getElementById(id).value = address[key] || ''; });
+                    profileDeliveryCoordinates = { latitude: address.latitude, longitude: address.longitude, geocodedAt: address.geocodedAt };
+                    status.textContent = 'Address found. Review your flat/building and PIN code, then save the profile.';
+                } catch (error) { status.textContent = error.message || 'Could not find an address for this location. Please enter it manually.'; }
+            }, error => {
+                status.textContent = error.code === 1 ? 'Allow location access to fill your address, or enter it manually.' : 'Could not get your location. Please try again or enter it manually.';
+            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 });
+        });
+        ['setAddressLine1', 'setAddressLine2', 'setAddressLandmark', 'setAddressCity', 'setAddressState', 'setAddressPin'].forEach(id => {
+            document.getElementById(id).addEventListener('input', () => { profileDeliveryCoordinates = null; });
+        });
+
         document.getElementById('settingsForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const p = CirvioStore.getProfile();
@@ -847,7 +871,8 @@
                 landmark: document.getElementById('setAddressLandmark').value.trim(),
                 city: document.getElementById('setAddressCity').value.trim(),
                 state: document.getElementById('setAddressState').value.trim(),
-                pinCode: document.getElementById('setAddressPin').value.trim()
+                pinCode: document.getElementById('setAddressPin').value.trim(),
+                ...(profileDeliveryCoordinates || {})
             };
             if (p.deliveryAddress.line1.length < 5 || !p.deliveryAddress.city || !p.deliveryAddress.state || !/^\d{6}$/.test(p.deliveryAddress.pinCode)) { showToast('Enter your complete delivery address and 6-digit PIN code'); return; }
             CirvioStore.setProfile(p);

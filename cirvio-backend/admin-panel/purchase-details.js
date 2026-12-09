@@ -23,8 +23,58 @@
     const routeHelp = route => route?.available ? 'Road distance from saved addresses.' : (route?.reason || 'Add a complete address and PIN code to calculate this route.');
     const addressCard = (title, person, point) => `<article class="purchase-route-address"><span>${esc(title)}</span><strong>${esc(person?.name || point?.label || title)}</strong><p>${esc(point?.address || 'Address unavailable')}${point?.pinCode ? '<br>PIN ' + esc(point.pinCode) : ''}</p></article>`;
     const directionUrl = (from, to) => 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(from || '') + '&destination=' + encodeURIComponent(to || '') + '&travelmode=driving';
-    const embedUrl = (from, to) => 'https://www.google.com/maps?output=embed&f=d&source=s_d&saddr=' + encodeURIComponent(from || '') + '&daddr=' + encodeURIComponent(to || '');
     let routeData;
+    let routeMap;
+    let routeLayers;
+
+    function initialiseMap() {
+        const element = document.getElementById('purchaseRouteMap');
+        if (!window.L) {
+            element.innerHTML = '<div class="purchase-route-map-fallback"><strong>Map could not load</strong><span>Use Open Maps to view this route.</span></div>';
+            return null;
+        }
+        if (!routeMap) {
+            routeMap = window.L.map(element, { zoomControl: true, attributionControl: true }).setView([20.5937, 78.9629], 5);
+            window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(routeMap);
+            routeLayers = window.L.layerGroup().addTo(routeMap);
+        }
+        return routeMap;
+    }
+
+    function placeMarker(point, text, style) {
+        if (!point || !Number.isFinite(Number(point.lat)) || !Number.isFinite(Number(point.lon))) return null;
+        const marker = window.L.marker([Number(point.lat), Number(point.lon)], {
+            icon: window.L.divIcon({ className: 'purchase-route-marker ' + style, html: '<span></span>', iconSize: [22, 22], iconAnchor: [11, 11] })
+        }).bindTooltip(esc(text), { direction: 'top', offset: [0, -10] });
+        marker.addTo(routeLayers);
+        return marker;
+    }
+
+    function renderMap(route, definition) {
+        const map = initialiseMap();
+        if (!map) return;
+        routeLayers.clearLayers();
+        const points = Array.isArray(route?.geometry) ? route.geometry
+            .filter(point => Array.isArray(point) && Number.isFinite(Number(point[0])) && Number.isFinite(Number(point[1])))
+            .map(([lon, lat]) => [Number(lat), Number(lon)]) : [];
+        const start = route?.origin || null;
+        const end = route?.destination || null;
+        placeMarker(start, definition.from.label || 'Route start', 'start');
+        placeMarker(end, definition.to.label || 'Route end', 'end');
+        let bounds = [];
+        if (points.length > 1) {
+            window.L.polyline(points, { color: '#20e7ad', weight: 5, opacity: .9, lineJoin: 'round' }).addTo(routeLayers);
+            bounds = points;
+        } else {
+            [start, end].forEach(point => { if (point && Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lon))) bounds.push([Number(point.lat), Number(point.lon)]); });
+        }
+        if (bounds.length > 1) map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+        else if (bounds.length === 1) map.setView(bounds[0], 15);
+        window.setTimeout(() => map.invalidateSize(), 0);
+    }
+
     const setRoute = kind => {
         const definitions = {
             adminToSeller: { from: routeData.locations.admin, to: routeData.locations.seller, title: 'Admin base → seller pickup' },
@@ -32,19 +82,21 @@
             adminToBuyer: { from: routeData.locations.admin, to: routeData.locations.buyer, title: 'Admin base → buyer delivery' }
         };
         const route = definitions[kind] || definitions.sellerToBuyer;
+        const routeInfo = routeData.routes[kind] || {};
         document.querySelectorAll('[data-route]').forEach(button => button.classList.toggle('active', button.dataset.route === kind));
-        document.getElementById('purchaseRouteCaption').textContent = route.title + ' · ' + routeText(routeData.routes[kind]) + '. ' + routeHelp(routeData.routes[kind]);
-        const frame = document.getElementById('purchaseRouteMap');
+        document.getElementById('purchaseRouteCaption').textContent = route.title + ' · ' + routeText(routeInfo) + '. ' + routeHelp(routeInfo);
         const external = document.getElementById('purchaseRouteExternal');
         if (!route.from?.address || !route.to?.address) {
-            frame.removeAttribute('src'); external.removeAttribute('href'); external.setAttribute('aria-disabled', 'true');
+            routeLayers?.clearLayers(); external.removeAttribute('href'); external.setAttribute('aria-disabled', 'true');
             document.getElementById('purchaseRouteMapNote').textContent = 'This route needs complete saved addresses and PIN codes.';
             return;
         }
-        frame.src = embedUrl(route.from.address, route.to.address);
         external.href = directionUrl(route.from.address, route.to.address);
         external.removeAttribute('aria-disabled');
-        document.getElementById('purchaseRouteMapNote').textContent = 'Route map and addresses are visible only to CIRVIO staff.';
+        renderMap(routeInfo, route);
+        document.getElementById('purchaseRouteMapNote').textContent = routeInfo.geometry?.length > 1
+            ? 'Road route is calculated from the saved pickup and delivery addresses. Visible only to CIRVIO staff.'
+            : 'Route points are shown from saved addresses. Open Maps for turn-by-turn directions.';
     };
     async function load() {
         if (!token || !/^[a-f\d]{24}$/i.test(orderId)) { location.replace('index.html#purchases'); return; }

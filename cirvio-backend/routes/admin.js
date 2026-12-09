@@ -14,7 +14,7 @@ const listingNotifications = require('../services/listing-notifications');
 const { openDirectConversation } = require('../services/direct-conversations');
 const { matchesOtp, MAX_ATTEMPTS } = require('../services/order-otp');
 const { applyCourierQuote } = require('../services/delivery-pricing');
-const { routeDistanceKm } = require('../services/delivery-distance');
+const { routeDetails } = require('../services/delivery-distance');
 
 const router = express.Router();
 const requireAdmin = [adminOnly];
@@ -62,10 +62,10 @@ async function staffRoute(origin, destination) {
     try {
         return {
             available: true,
-            distanceKm: await routeDistanceKm({
+            ...(await routeDetails({
                 originAddress: origin.address, originPinCode: origin.pinCode,
                 destinationAddress: destination.address, destinationPinCode: destination.pinCode
-            })
+            }))
         };
     } catch (error) {
         return { available: false, distanceKm: null, reason: error.message || 'Route could not be calculated.' };

@@ -6,6 +6,8 @@ const Product = require('../models/Product');
 const Notification = require('../models/Notification');
 const { protect } = require('../middleware/auth');
 const { normalizeEducationProfile, normalizeInterests } = require('../services/listing-categories');
+const { reverseGeocodeLocation } = require('../services/delivery-distance');
+const push = require('../services/message-notifications');
 
 const router = express.Router();
 const phoneOtps = new Map();
@@ -56,6 +58,18 @@ function normalizeDeliveryAddress(input = {}) {
         city: clean('city', 100), state: clean('state', 100), pinCode
     };
     if (result.line1.length < 5 || !result.city || !result.state) throw new Error('Enter your house/building, city, state and PIN code');
+    const latitude = Number(source.latitude);
+    const longitude = Number(source.longitude);
+    if (Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180) {
+        result.latitude = latitude;
+        result.longitude = longitude;
+        const geocodedAt = source.geocodedAt ? new Date(source.geocodedAt) : new Date();
+        result.geocodedAt = Number.isNaN(geocodedAt.getTime()) ? new Date() : geocodedAt;
+    } else {
+        result.latitude = null;
+        result.longitude = null;
+        result.geocodedAt = null;
+    }
     return result;
 }
 
@@ -100,6 +114,11 @@ function queueDeliveryAddressReminder(user) {
         type: 'account', status: 'address-required',
         title: 'Set your delivery address',
         text: 'Add your saved address and PIN code to calculate delivery charges automatically.'
+    }).then(notification => {
+        push.sendPushNotifications([String(user._id)], {
+            kind: 'account', status: 'address-required', notificationId: String(notification._id),
+            title: notification.title, body: notification.text, tag: `delivery-address-required:${user._id}`
+        }, { app: 'site' }).catch(() => console.warn('Address reminder push delivery is unavailable'));
     }).catch(error => { if (error?.code !== 11000) console.warn('Address reminder could not be created'); });
 }
 
@@ -366,6 +385,16 @@ router.get('/me', protect, async (req, res) => {
     res.json({ user: sendUser(req.user) });
 });
 
+// POST /api/auth/me/delivery-location — reverse-geocode a device location for address review.
+router.post('/me/delivery-location', protect, async (req, res) => {
+    try {
+        const deliveryAddress = await reverseGeocodeLocation(req.body?.latitude, req.body?.longitude);
+        res.json({ deliveryAddress });
+    } catch (err) {
+        res.status(err.status || 400).json({ message: err.message || 'Could not find an address for this location' });
+    }
+});
+
 // POST /api/auth/refresh ? rotates a still-valid session without asking staff to sign in again.
 router.post('/refresh', protect, async (req, res) => {
     return issueSession(req.user, res);
@@ -421,7 +450,7 @@ router.put('/me', protect, async (req, res) => {
         }
         if (req.body.deliveryAddress !== undefined) {
             const deliveryAddress = normalizeDeliveryAddress(req.body.deliveryAddress);
-            updates.deliveryAddress = { ...deliveryAddress, latitude: null, longitude: null, geocodedAt: null };
+            updates.deliveryAddress = deliveryAddress;
             if (!updates.city) updates.city = deliveryAddress.city;
         }
         const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true, runValidators: true });
@@ -439,7 +468,7 @@ router.put('/me/preferences', protect, async (req, res) => {
         const interests = normalizeInterests(req.body.interests);
         const deliveryAddress = normalizeDeliveryAddress(req.body.deliveryAddress);
         const user = await User.findByIdAndUpdate(req.user._id, {
-            $set: { education, interests, deliveryAddress: { ...deliveryAddress, latitude: null, longitude: null, geocodedAt: null }, city: deliveryAddress.city, onboardingCompleted: true }
+            $set: { education, interests, deliveryAddress, city: deliveryAddress.city, onboardingCompleted: true }
         }, { new: true, runValidators: true });
         await Notification.updateMany({ recipient: req.user._id, type: 'account', status: 'address-required', readAt: null }, { $set: { readAt: new Date() } });
         res.json({ user: sendUser(user) });

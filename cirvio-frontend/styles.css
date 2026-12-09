@@ -4980,6 +4980,7 @@ footer {
 .notification-enable-prompt [data-push-status] { font-size: 12px; font-weight: 500; }
 .notification-prompt-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 .notification-prompt-actions .btn { flex: 1 1 auto; min-height: 48px; padding: 12px 16px; white-space: normal; }
+.address-location-action { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 4px 0 2px; }.address-location-action .form-sub { flex: 1 1 220px; margin: 0; }.delivery-address-prompt .notification-prompt-icon { font-size: 32px; font-weight: 800; }
 [data-push-status]:empty { display: none; }
 @media (max-width: 560px) { .classification-fields { grid-template-columns: minmax(0, 1fr); } .listing-classification { padding: 14px; } }
 .trust-star:disabled { cursor: default; }

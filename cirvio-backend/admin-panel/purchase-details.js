@@ -59,8 +59,8 @@
         const points = Array.isArray(route?.geometry) ? route.geometry
             .filter(point => Array.isArray(point) && Number.isFinite(Number(point[0])) && Number.isFinite(Number(point[1])))
             .map(([lon, lat]) => [Number(lat), Number(lon)]) : [];
-        const start = route?.origin || null;
-        const end = route?.destination || null;
+        const start = route?.origin || definition.from || null;
+        const end = route?.destination || definition.to || null;
         placeMarker(start, definition.from.label || 'Route start', 'start');
         placeMarker(end, definition.to.label || 'Route end', 'end');
         let bounds = [];
@@ -87,8 +87,9 @@
         document.getElementById('purchaseRouteCaption').textContent = route.title + ' · ' + routeText(routeInfo) + '. ' + routeHelp(routeInfo);
         const external = document.getElementById('purchaseRouteExternal');
         if (!route.from?.address || !route.to?.address) {
-            routeLayers?.clearLayers(); external.removeAttribute('href'); external.setAttribute('aria-disabled', 'true');
-            document.getElementById('purchaseRouteMapNote').textContent = 'This route needs complete saved addresses and PIN codes.';
+            renderMap(routeInfo, route);
+            external.removeAttribute('href'); external.setAttribute('aria-disabled', 'true');
+            document.getElementById('purchaseRouteMapNote').textContent = 'Available saved locations are shown. Add complete addresses and PIN codes to calculate the road route.';
             return;
         }
         external.href = directionUrl(route.from.address, route.to.address);

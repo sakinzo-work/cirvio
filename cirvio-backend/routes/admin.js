@@ -14,7 +14,7 @@ const listingNotifications = require('../services/listing-notifications');
 const { openDirectConversation } = require('../services/direct-conversations');
 const { matchesOtp, MAX_ATTEMPTS } = require('../services/order-otp');
 const { applyCourierQuote } = require('../services/delivery-pricing');
-const { routeDetails } = require('../services/delivery-distance');
+const { routeDetails, geocodeAddress } = require('../services/delivery-distance');
 
 const router = express.Router();
 const requireAdmin = [adminOnly];
@@ -55,9 +55,31 @@ function addressText(address = {}) {
 function validLocation(address, pinCode) {
     return String(address || '').trim().length >= 8 && /^\d{6}$/.test(String(pinCode || '').trim());
 }
+function savedPoint(location = {}) {
+    const latitude = Number(location.latitude);
+    const longitude = Number(location.longitude);
+    return Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180
+        ? { lat: latitude, lon: longitude } : null;
+}
+function routeLocation(label, user, primaryAddress = '', primaryPinCode = '') {
+    const saved = user?.deliveryAddress || {};
+    return {
+        label,
+        address: String(primaryAddress || addressText(saved) || user?.city || '').trim(),
+        pinCode: String(primaryPinCode || saved.pinCode || '').trim(),
+        ...savedPoint(saved)
+    };
+}
+async function lookupRoutePoint(location) {
+    const stored = savedPoint(location);
+    if (stored) return stored;
+    if (!validLocation(location.address, location.pinCode)) return null;
+    try { return await geocodeAddress(location.address, location.pinCode); } catch { return null; }
+}
 async function staffRoute(origin, destination) {
+    const [originPoint, destinationPoint] = await Promise.all([lookupRoutePoint(origin), lookupRoutePoint(destination)]);
     if (!validLocation(origin.address, origin.pinCode) || !validLocation(destination.address, destination.pinCode)) {
-        return { available: false, distanceKm: null, reason: 'A complete address and PIN code are required for this route.' };
+        return { available: false, distanceKm: null, geometry: [], origin: originPoint, destination: destinationPoint, reason: 'A complete address and PIN code are required for this route.' };
     }
     try {
         return {
@@ -68,7 +90,7 @@ async function staffRoute(origin, destination) {
             }))
         };
     } catch (error) {
-        return { available: false, distanceKm: null, reason: error.message || 'Route could not be calculated.' };
+        return { available: false, distanceKm: null, geometry: [], origin: originPoint, destination: destinationPoint, reason: error.message || 'Route could not be calculated.' };
     }
 }
 
@@ -306,6 +328,19 @@ router.get('/users', async (req, res) => {
     res.json({ count: result.length, users: result });
 });
 
+// GET /api/admin/map/users — staff-only map markers; exact saved addresses never leave this endpoint.
+router.get('/map/users', async (req, res) => {
+    const users = await User.find().select('name city role status updatedAt deliveryAddress.latitude deliveryAddress.longitude deliveryAddress.geocodedAt').lean();
+    const locations = users.map(user => {
+        const point = savedPoint(user.deliveryAddress || {});
+        return {
+            id: user._id, name: user.name, city: user.city || user.deliveryAddress?.city || '', role: user.role, status: user.status,
+            updatedAt: user.deliveryAddress?.geocodedAt || user.updatedAt, latitude: point?.lat ?? null, longitude: point?.lon ?? null
+        };
+    });
+    res.json({ count: locations.length, locatedCount: locations.filter(user => user.latitude !== null && user.longitude !== null).length, users: locations });
+});
+
 // GET /api/admin/users/:id — staff-only profile details
 router.get('/users/:id', async (req, res, next) => {
     try {
@@ -474,9 +509,13 @@ router.get('/orders/:id/locations', async (req, res, next) => {
         const productId = String(req.query.productId || '');
         const item = (order.items || []).find(entry => String(entry.product) === productId) || order.items?.[0];
         if (!item) return res.status(404).json({ message: 'Order item not found' });
-        const admin = { label: 'CIRVIO operations base', address: addressText(req.user.deliveryAddress), pinCode: String(req.user.deliveryAddress?.pinCode || '').trim() };
-        const seller = { label: 'Seller pickup', address: String(item.sourcePickupAddress || '').trim(), pinCode: String(item.sourcePinCode || '').trim() };
-        const buyer = { label: 'Buyer delivery', address: String(order.deliveryAddress || '').trim(), pinCode: String(order.delivery?.deliveryPinCode || '').trim() };
+        const [sellerUser, buyerUser] = await Promise.all([
+            User.findById(item.seller).select('city deliveryAddress').lean(),
+            User.findById(order.buyer).select('city deliveryAddress').lean()
+        ]);
+        const admin = routeLocation('CIRVIO operations base', req.user);
+        const seller = routeLocation('Seller pickup', sellerUser, item.sourcePickupAddress, item.sourcePinCode);
+        const buyer = routeLocation('Buyer delivery', buyerUser, order.deliveryAddress, order.delivery?.deliveryPinCode);
         const [adminToSeller, sellerToBuyer, adminToBuyer] = await Promise.all([
             staffRoute(admin, seller), staffRoute(seller, buyer), staffRoute(admin, buyer)
         ]);

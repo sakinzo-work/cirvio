@@ -48,6 +48,8 @@ let knownPendingListingIds = new Set();
 let adminSessionRefreshStarted = false;
 let lastAdminSessionRefreshAt = 0;
 let adminSessionRefreshPromise = null;
+let userLocationMap = null;
+let userLocationLayers = null;
 
 const loginScreen = document.getElementById('loginScreen');
 const adminApp = document.getElementById('adminApp');
@@ -652,6 +654,57 @@ async function loadUsers(options = {}) {
     }
     applyActiveSearchFilter();
 }
+
+function ensureUserLocationMap() {
+    const element = document.getElementById('userLocationMap');
+    if (!element || !window.L) return null;
+    if (!userLocationMap) {
+        userLocationMap = window.L.map(element, { zoomControl: true, attributionControl: true }).setView([20.5937, 78.9629], 5);
+        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(userLocationMap);
+        userLocationLayers = window.L.layerGroup().addTo(userLocationMap);
+    }
+    return userLocationMap;
+}
+
+async function loadUserMap(options = {}) {
+    const status = document.getElementById('userMapStatus');
+    const list = document.getElementById('userMapList');
+    status.textContent = 'Loading locations…';
+    const data = await api('/api/admin/map/users', { signal: options.signal });
+    if (options.signal?.aborted) return;
+    const users = Array.isArray(data.users) ? data.users : [];
+    const located = users.filter(user => Number.isFinite(Number(user.latitude)) && Number.isFinite(Number(user.longitude)));
+    document.getElementById('mapUsersTotal').textContent = data.count ?? users.length;
+    document.getElementById('mapUsersLocated').textContent = data.locatedCount ?? located.length;
+    document.getElementById('mapUsersMissing').textContent = Math.max(0, Number(data.count ?? users.length) - Number(data.locatedCount ?? located.length));
+    list.innerHTML = located.length ? located.map(user => `<button type="button" class="user-map-list-item" data-map-user="${esc(user.id)}"><strong>${esc(user.name || 'User')}</strong><span>${esc(user.city || 'Saved GPS location')} · ${esc(user.role || 'user')}</span></button>`).join('') : '<div class="user-map-empty">No GPS locations yet. Users can add one from Profile → Settings.</div>';
+    const map = ensureUserLocationMap();
+    if (!map) { status.textContent = 'Map library could not load. Refresh and try again.'; return; }
+    userLocationLayers.clearLayers();
+    const markers = new Map();
+    const points = [];
+    located.forEach(user => {
+        const point = [Number(user.latitude), Number(user.longitude)];
+        const marker = window.L.circleMarker(point, { radius: 8, color: '#ffffff', weight: 2, fillColor: user.role === 'admin' ? '#ff9b65' : '#20e7ad', fillOpacity: .96 })
+            .bindPopup(`<strong>${esc(user.name || 'User')}</strong><br>${esc(user.city || 'Saved GPS location')}<br><small>${esc(user.role || 'user')} · ${esc(user.status || 'active')}</small>`)
+            .addTo(userLocationLayers);
+        markers.set(String(user.id), marker);
+        points.push(point);
+    });
+    list.querySelectorAll('[data-map-user]').forEach(button => button.addEventListener('click', () => {
+        const marker = markers.get(button.dataset.mapUser);
+        if (!marker) return;
+        map.setView(marker.getLatLng(), Math.max(map.getZoom(), 15));
+        marker.openPopup();
+    }));
+    if (points.length > 1) map.fitBounds(points, { padding: [40, 40], maxZoom: 14 });
+    else if (points.length === 1) map.setView(points[0], 15);
+    window.setTimeout(() => map.invalidateSize(), 0);
+    status.textContent = located.length ? `${located.length} GPS location${located.length === 1 ? '' : 's'} shown` : 'No saved GPS locations';
+}
+document.getElementById('refreshUserMapBtn')?.addEventListener('click', () => loadUserMap({ force: true }).catch(error => { document.getElementById('userMapStatus').textContent = error.message; }));
 
 async function toggleUserStatus(id, currentStatus) {
     const status = currentStatus === 'active' ? 'suspended' : 'active';
@@ -2033,16 +2086,18 @@ const sectionLoaders = { stats: loadStats, users: loadUsers, listings: loadListi
 
 async function loadActiveTabData({ force = false } = {}) {
     const sections = {
-        dashboard: ['stats', 'listings', 'purchases'], users: ['users'], employees: ['users'],
+        dashboard: ['stats', 'listings', 'purchases'], users: ['users'], map: [], employees: ['users'],
         listings: ['listings'], purchases: ['purchases'], messages: ['messages'], settings: ['origins', 'media']
     }[activeTab] || [];
     if (activeTab === 'settings' && !isAdmin()) return;
-    return Promise.allSettled(sections.map(key => {
+    const tasks = sections.map(key => {
         const state = adminLoads.get(key);
         if (state?.pending) return state.pending;
         if (!force && state?.loadedAt && Date.now() - state.loadedAt < 30000) return;
         return sectionLoaders[key]();
-    }));
+    });
+    if (activeTab === 'map') tasks.push(loadUserMap());
+    return Promise.allSettled(tasks);
 }
 
 document.getElementById('refreshDataBtn').addEventListener('click', async event => {

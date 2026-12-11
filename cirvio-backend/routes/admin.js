@@ -91,7 +91,9 @@ async function staffRoute(origin, destination) {
             available: true,
             ...(await routeDetails({
                 originAddress: origin.address, originPinCode: origin.pinCode,
-                destinationAddress: destination.address, destinationPinCode: destination.pinCode
+                destinationAddress: destination.address, destinationPinCode: destination.pinCode,
+                originLatitude: originPoint?.lat, originLongitude: originPoint?.lon,
+                destinationLatitude: destinationPoint?.lat, destinationLongitude: destinationPoint?.lon
             }))
         };
     } catch (error) {

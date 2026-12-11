@@ -245,11 +245,7 @@
         </div>
         <div class="page-actions"><button class="soft-btn" type="button" id="showAllUserMapBtn">All users</button><button class="soft-btn" type="button" id="refreshUserMapBtn">Refresh</button></div>
       </div>
-      <div class="stat-grid user-map-stats">
-        <div class="stat-card tone-teal"><span class="stat-label">All accounts</span><span class="stat-value" id="mapUsersTotal">-</span></div>
-        <div class="stat-card tone-green"><span class="stat-label">GPS locations saved</span><span class="stat-value" id="mapUsersLocated">-</span></div>
-        <div class="stat-card tone-amber"><span class="stat-label">Address still needed</span><span class="stat-value" id="mapUsersMissing">-</span></div>
-      </div>
+      <div class="user-map-summary" aria-label="Location summary"><span><b id="mapUsersTotal">-</b> accounts</span><span><b id="mapUsersLocated">-</b> GPS pins</span><span><b id="mapUsersMissing">-</b> need an address</span></div>
       <div class="user-map-layout">
         <div id="userLocationMap" class="user-location-map" role="region" aria-label="Saved user locations"><div id="userLocationLeafletMap" class="user-location-leaflet-map"></div><div id="userLocationMapFallback" class="user-map-fallback" hidden></div></div>
         <aside class="user-map-list"><div class="user-map-list-head"><strong>Located users</strong><span id="userMapStatus">Loading locations…</span></div><div id="userMapList"></div></aside>

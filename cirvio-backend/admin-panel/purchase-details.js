@@ -14,10 +14,18 @@
         return local ? 'http://localhost:5000' : FALLBACK_API;
     };
     const api = async path => {
-        const response = await fetch(apiBase() + path, { headers: { Authorization: 'Bearer ' + token } });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.message || 'Could not load purchase details.');
-        return data;
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 20000);
+        try {
+            const response = await fetch(apiBase() + path, { signal: controller.signal, headers: { Authorization: 'Bearer ' + token } });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.message || 'Could not load purchase details.');
+            return data;
+        } catch (error) {
+            if (error.name === 'AbortError') throw new Error('Loading took too long. Please retry.');
+            if (error instanceof TypeError) throw new Error('Could not connect to CIRVIO. Check your connection and retry.');
+            throw error;
+        } finally { window.clearTimeout(timer); }
     };
     const routeText = route => route?.available && Number.isFinite(Number(route.distanceKm)) ? Number(route.distanceKm).toFixed(1) + ' km' : 'Unavailable';
     const routeHelp = route => route?.available ? 'Road distance from saved addresses.' : (route?.reason || 'Add a complete address and PIN code to calculate this route.');
@@ -29,10 +37,12 @@
 
     function initialiseMap() {
         const element = document.getElementById('purchaseRouteLeafletMap');
+        const loading = document.getElementById('purchaseRouteMapLoading');
         if (!window.L) {
             element.innerHTML = '<div class="purchase-route-map-fallback"><strong>Map could not load</strong><span>Use Open Maps to view this route.</span></div>';
             return null;
         }
+        if (loading) loading.hidden = true;
         if (!routeMap) {
             routeMap = window.L.map(element, { zoomControl: true, attributionControl: true }).setView([20.5937, 78.9629], 5);
             window.L.tileLayer('https://{s}.basemaps.cartocdn.com/voyager/{z}/{x}/{y}{r}.png', {
@@ -104,32 +114,47 @@
             ? 'Road route is calculated from the saved pickup and delivery addresses. Visible only to CIRVIO staff.'
             : 'Directions are shown from saved pickup and delivery addresses. Open Maps for turn-by-turn navigation.';
     };
+
+    function renderPurchaseData(row, session, locations = null, routeError = '') {
+        const product = row.product || {};
+        const image = product.images?.[0] || row.img || '';
+        const original = Number(product.originalPrice || 0);
+        const classification = Object.values(product.classification || {}).filter(Boolean).join(' · ');
+        const routeSections = locations ? `
+            <section class="purchase-route-section"><div class="purchase-route-section-head"><span class="eyebrow">People and locations</span><span>Order #${esc(String(row.orderId).slice(-8).toUpperCase())}</span></div><div class="purchase-route-addresses">${addressCard('Admin base', session.user, locations.locations.admin)}${addressCard('Seller pickup', row.seller, locations.locations.seller)}${addressCard('Buyer delivery', row.buyer, locations.locations.buyer)}</div></section>
+            <section class="purchase-route-section"><span class="eyebrow">Route distances</span><div class="purchase-route-distances"><article><span>Admin → seller</span><strong>${routeText(locations.routes.adminToSeller)}</strong><small>${esc(routeHelp(locations.routes.adminToSeller))}</small></article><article><span>Seller → buyer</span><strong>${routeText(locations.routes.sellerToBuyer)}</strong><small>${esc(routeHelp(locations.routes.sellerToBuyer))}</small></article><article><span>Admin → buyer</span><strong>${routeText(locations.routes.adminToBuyer)}</strong><small>${esc(routeHelp(locations.routes.adminToBuyer))}</small></article></div></section>`
+            : `<section class="purchase-route-section purchase-route-route-status"><span class="eyebrow">Route details</span><p>${esc(routeError || 'Loading saved locations and route…')}</p></section>`;
+        document.getElementById('purchaseRouteData').innerHTML = `
+          <section class="purchase-route-product">${image ? `<img src="${esc(image)}" alt="${esc(row.title || 'Product')}">` : '<span class="purchase-route-no-image">No image</span>'}<div><span class="eyebrow">Product</span><h2>${esc(row.title || 'Listing')}</h2><p>${esc(product.category || 'Uncategorised')} · ${esc(product.condition || 'Condition not set')}</p><strong>Selling ${inr(row.price)}${original ? ' · Original ' + inr(original) : ''}</strong></div></section>
+          <section class="purchase-route-facts"><span>Quantity <b>${esc(row.qty || 1)}</b></span><span>Weight <b>${esc(product.shippingWeightKg || 0.5)} kg</b></span><span>Type <b>${esc(label(product.type || 'sell'))}</b></span><span>Payment <b>${esc(label(row.paymentStatus))}</b></span><span>Dispatch <b>${esc(label(row.dispatchStatus))}</b></span><span>Delivery <b>${esc(row.delivery?.finalFee == null ? 'Pending' : inr(row.delivery.finalFee))}</b></span></section>
+          ${classification ? `<section class="purchase-route-copy"><span>Study details</span><p>${esc(classification)}</p></section>` : ''}
+          ${product.description ? `<section class="purchase-route-copy"><span>Product description</span><p>${esc(product.description)}</p></section>` : ''}
+          ${routeSections}`;
+    }
+
     async function load() {
         if (!token || !/^[a-f\d]{24}$/i.test(orderId)) { location.replace('index.html#purchases'); return; }
         try {
-            const session = await api('/api/auth/me');
+            const [session, listing] = await Promise.all([api('/api/auth/me'), api('/api/admin/purchases')]);
             if (!['admin', 'employee'].includes(session.user?.role)) throw new Error('Staff access required.');
             document.getElementById('purchaseRouteUser').textContent = session.user.name || 'CIRVIO staff';
-            const listing = await api('/api/admin/purchases');
             const row = (listing.purchases || []).find(purchase => String(purchase.orderId) === orderId && (!productId || String(purchase.product?._id || purchase.product || '') === productId));
             if (!row) throw new Error('This purchase could not be found.');
-            routeData = await api('/api/admin/orders/' + encodeURIComponent(orderId) + '/locations?productId=' + encodeURIComponent(productId || row.product?._id || row.product || ''));
-            const product = row.product || {};
-            const image = product.images?.[0] || row.img || '';
-            const original = Number(product.originalPrice || 0);
-            const classification = Object.values(product.classification || {}).filter(Boolean).join(' · ');
             document.getElementById('purchaseRouteTitle').textContent = row.title || 'Purchase details';
-            document.getElementById('purchaseRouteData').innerHTML = `
-              <section class="purchase-route-product">${image ? `<img src="${esc(image)}" alt="${esc(row.title || 'Product')}">` : '<span class="purchase-route-no-image">No image</span>'}<div><span class="eyebrow">Product</span><h2>${esc(row.title || 'Listing')}</h2><p>${esc(product.category || 'Uncategorised')} · ${esc(product.condition || 'Condition not set')}</p><strong>Selling ${inr(row.price)}${original ? ' · Original ' + inr(original) : ''}</strong></div></section>
-              <section class="purchase-route-facts"><span>Quantity <b>${esc(row.qty || 1)}</b></span><span>Weight <b>${esc(product.shippingWeightKg || 0.5)} kg</b></span><span>Type <b>${esc(label(product.type || 'sell'))}</b></span><span>Payment <b>${esc(label(row.paymentStatus))}</b></span><span>Dispatch <b>${esc(label(row.dispatchStatus))}</b></span><span>Delivery <b>${esc(row.delivery?.finalFee == null ? 'Pending' : inr(row.delivery.finalFee))}</b></span></section>
-              ${classification ? `<section class="purchase-route-copy"><span>Study details</span><p>${esc(classification)}</p></section>` : ''}
-              ${product.description ? `<section class="purchase-route-copy"><span>Product description</span><p>${esc(product.description)}</p></section>` : ''}
-              <section class="purchase-route-section"><div class="purchase-route-section-head"><span class="eyebrow">People and locations</span><span>Order #${esc(String(row.orderId).slice(-8).toUpperCase())}</span></div><div class="purchase-route-addresses">${addressCard('Admin base', session.user, routeData.locations.admin)}${addressCard('Seller pickup', row.seller, routeData.locations.seller)}${addressCard('Buyer delivery', row.buyer, routeData.locations.buyer)}</div></section>
-              <section class="purchase-route-section"><span class="eyebrow">Route distances</span><div class="purchase-route-distances"><article><span>Admin → seller</span><strong>${routeText(routeData.routes.adminToSeller)}</strong><small>${esc(routeHelp(routeData.routes.adminToSeller))}</small></article><article><span>Seller → buyer</span><strong>${routeText(routeData.routes.sellerToBuyer)}</strong><small>${esc(routeHelp(routeData.routes.sellerToBuyer))}</small></article><article><span>Admin → buyer</span><strong>${routeText(routeData.routes.adminToBuyer)}</strong><small>${esc(routeHelp(routeData.routes.adminToBuyer))}</small></article></div></section>`;
-            document.querySelectorAll('[data-route]').forEach(button => button.addEventListener('click', () => setRoute(button.dataset.route)));
-            setRoute('sellerToBuyer');
+            renderPurchaseData(row, session);
+            try {
+                routeData = await api('/api/admin/orders/' + encodeURIComponent(orderId) + '/locations?productId=' + encodeURIComponent(productId || row.product?._id || row.product || ''));
+                renderPurchaseData(row, session, routeData);
+                document.querySelectorAll('[data-route]').forEach(button => button.addEventListener('click', () => setRoute(button.dataset.route)));
+                setRoute('sellerToBuyer');
+            } catch (routeError) {
+                renderPurchaseData(row, session, null, routeError.message || 'Route details could not load.');
+                document.getElementById('purchaseRouteCaption').textContent = 'Product data is available. Route details could not load.';
+                document.getElementById('purchaseRouteMapNote').textContent = 'Retry the page to load saved location pins.';
+            }
         } catch (error) {
-            document.getElementById('purchaseRouteData').innerHTML = `<div class="purchase-route-error"><strong>Could not open purchase details</strong><p>${esc(error.message || 'Please return to Purchases and try again.')}</p><a class="row-btn btn-view" href="index.html#purchases">Back to Purchases</a></div>`;
+            document.getElementById('purchaseRouteData').innerHTML = `<div class="purchase-route-error"><strong>Could not open purchase details</strong><p>${esc(error.message || 'Please return to Purchases and try again.')}</p><button class="row-btn btn-view" type="button" id="retryPurchaseDetails">Retry</button><a class="row-btn btn-view" href="index.html#purchases">Back to Purchases</a></div>`;
+            document.getElementById('retryPurchaseDetails')?.addEventListener('click', load, { once: true });
             document.getElementById('purchaseRouteTitle').textContent = 'Purchase unavailable';
         }
     }

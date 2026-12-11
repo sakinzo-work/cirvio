@@ -51,16 +51,21 @@ function sendUser(user) {
 function normalizeDeliveryAddress(input = {}) {
     const source = input && typeof input === 'object' ? input : {};
     const clean = (key, max = 180) => String(source[key] || '').trim().replace(/\s+/g, ' ').slice(0, max);
+    const coordinate = (value, min, max) => {
+        if (value === null || value === undefined || String(value).trim() === '') return null;
+        const number = Number(value);
+        return Number.isFinite(number) && number >= min && number <= max ? number : null;
+    };
     const pinCode = clean('pinCode', 6);
     if (!/^\d{6}$/.test(pinCode)) throw new Error('Enter a valid 6-digit PIN code');
     const result = {
-        line1: clean('line1'), line2: clean('line2'), landmark: clean('landmark', 120),
+        buildingName: clean('buildingName', 160), line1: clean('line1'), line2: clean('line2'), landmark: clean('landmark', 120),
         city: clean('city', 100), state: clean('state', 100), pinCode
     };
     if (result.line1.length < 5 || !result.city || !result.state) throw new Error('Enter your house/building, city, state and PIN code');
-    const latitude = Number(source.latitude);
-    const longitude = Number(source.longitude);
-    if (Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180) {
+    const latitude = coordinate(source.latitude, -90, 90);
+    const longitude = coordinate(source.longitude, -180, 180);
+    if (latitude !== null && longitude !== null) {
         result.latitude = latitude;
         result.longitude = longitude;
         const geocodedAt = source.geocodedAt ? new Date(source.geocodedAt) : new Date();
@@ -74,7 +79,7 @@ function normalizeDeliveryAddress(input = {}) {
 }
 
 function deliveryAddressText(address = {}) {
-    return [address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ');
+    return [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ');
 }
 
 function sendPublicUser(user, viewerId = '') {
@@ -387,8 +392,10 @@ router.get('/me', protect, async (req, res) => {
 
 // POST /api/auth/me/delivery-location — reverse-geocode a device location for address review.
 router.post('/me/delivery-location', protect, async (req, res) => {
-    const latitude = Number(req.body?.latitude);
-    const longitude = Number(req.body?.longitude);
+    const rawLatitude = req.body?.latitude;
+    const rawLongitude = req.body?.longitude;
+    const latitude = rawLatitude === null || rawLatitude === undefined || String(rawLatitude).trim() === '' ? NaN : Number(rawLatitude);
+    const longitude = rawLongitude === null || rawLongitude === undefined || String(rawLongitude).trim() === '' ? NaN : Number(rawLongitude);
     if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
         return res.status(400).json({ message: 'Your current location is invalid. Please try again.' });
     }
@@ -398,7 +405,7 @@ router.post('/me/delivery-location', protect, async (req, res) => {
     } catch (err) {
         // A device GPS coordinate is still useful for the delivery map if the address lookup service is busy.
         res.json({
-            deliveryAddress: { line1: '', line2: '', landmark: '', city: '', state: '', pinCode: '', latitude, longitude, geocodedAt: new Date() },
+            deliveryAddress: { buildingName: '', line1: '', line2: '', landmark: '', city: '', state: '', pinCode: '', latitude, longitude, geocodedAt: new Date() },
             addressLookupUnavailable: true
         });
     }

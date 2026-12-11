@@ -50,15 +50,20 @@ const DISPATCH_STATUSES = ['not-dispatched', 'packed', 'picked-up', 'in-transit'
 const DISPATCH_MODES = ['pending', 'cirvio-runner', 'seller-drop', 'buyer-pickup', 'courier', 'other'];
 
 function addressText(address = {}) {
-    return [address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).map(value => String(value).trim()).filter(Boolean).join(', ');
+    return [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).map(value => String(value).trim()).filter(Boolean).join(', ');
 }
 function validLocation(address, pinCode) {
     return String(address || '').trim().length >= 8 && /^\d{6}$/.test(String(pinCode || '').trim());
 }
 function savedPoint(location = {}) {
-    const latitude = Number(location.latitude);
-    const longitude = Number(location.longitude);
-    return Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180
+    const parseCoordinate = (value, min, max) => {
+        if (value === null || value === undefined || String(value).trim() === '') return null;
+        const number = Number(value);
+        return Number.isFinite(number) && number >= min && number <= max ? number : null;
+    };
+    const latitude = parseCoordinate(location.latitude, -90, 90);
+    const longitude = parseCoordinate(location.longitude, -180, 180);
+    return latitude !== null && longitude !== null
         ? { lat: latitude, lon: longitude } : null;
 }
 function routeLocation(label, user, primaryAddress = '', primaryPinCode = '') {

@@ -12,6 +12,7 @@ const educationSchema = new mongoose.Schema({
 }, { _id: false });
 
 const deliveryAddressSchema = new mongoose.Schema({
+    buildingName: { type: String, default: '', trim: true, maxlength: 160 },
     line1: { type: String, default: '', trim: true, maxlength: 180 },
     line2: { type: String, default: '', trim: true, maxlength: 180 },
     landmark: { type: String, default: '', trim: true, maxlength: 120 },

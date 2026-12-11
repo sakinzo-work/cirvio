@@ -14,7 +14,6 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/admin-panel-192.png">
 <link rel="stylesheet" href="admin.css">
 <link rel="stylesheet" href="admin-mobile.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIINfQ3LlnMZ1t9sPAt8kC+BxOqU6wVr8P4=" crossorigin="">
 </head>
 <body>
 <svg class="icon-sprite" aria-hidden="true" focusable="false">
@@ -251,7 +250,7 @@
         <div class="stat-card tone-amber"><span class="stat-label">Address still needed</span><span class="stat-value" id="mapUsersMissing">-</span></div>
       </div>
       <div class="user-map-layout">
-        <div id="userLocationMap" class="user-location-map" role="region" aria-label="Saved user locations"></div>
+        <div id="userLocationMap" class="user-location-map" role="region" aria-label="Saved user locations"><iframe id="userLocationGoogleMap" class="user-location-google-map" title="Selected user GPS location" loading="eager" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
         <aside class="user-map-list"><div class="user-map-list-head"><strong>Located users</strong><span id="userMapStatus">Loading locations…</span></div><div id="userMapList"></div></aside>
       </div>
     </section>
@@ -369,7 +368,6 @@
 <script src="admin-pwa.js"></script>
 <script src="data-tables.js"></script>
 <script src="push-client.js"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="admin.js"></script>
 <script src="admin-conversations.js"></script>
 <script src="admin-user-profiles.js"></script>

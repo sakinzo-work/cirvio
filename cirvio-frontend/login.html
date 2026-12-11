@@ -743,8 +743,12 @@
                 </div>
                 <div id="preferenceEducationFields"></div>
                 <div class="field-group">
-                    <label for="preferenceAddressLine1">Home / building address</label>
-                    <input class="auth-input" id="preferenceAddressLine1" maxlength="180" autocomplete="address-line1" placeholder="Flat, building, street" required>
+                    <label for="preferenceAddressBuilding">Building / society name <span class="optional">Optional</span></label>
+                    <input class="auth-input" id="preferenceAddressBuilding" maxlength="160" autocomplete="organization" placeholder="Building, society or campus name">
+                </div>
+                <div class="field-group">
+                    <label for="preferenceAddressLine1">Flat / house number and street</label>
+                    <input class="auth-input" id="preferenceAddressLine1" maxlength="180" autocomplete="address-line1" placeholder="Flat no., house no., street" required>
                 </div>
                 <div class="field-group">
                     <label for="preferenceAddressLine2">Area / locality <span class="optional">Optional</span></label>
@@ -910,7 +914,9 @@
             preferenceStatus.className = 'auth-note';
             preferenceOverlay.classList.add('open');
             const address = pendingPreferenceUser.deliveryAddress || {};
-            preferenceDeliveryCoordinates = Number.isFinite(Number(address.latitude)) && Number.isFinite(Number(address.longitude)) ? { latitude: Number(address.latitude), longitude: Number(address.longitude), geocodedAt: address.geocodedAt || new Date().toISOString() } : null;
+            const hasSavedCoordinate = (value, min, max) => value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max;
+            preferenceDeliveryCoordinates = hasSavedCoordinate(address.latitude, -90, 90) && hasSavedCoordinate(address.longitude, -180, 180) ? { latitude: Number(address.latitude), longitude: Number(address.longitude), geocodedAt: address.geocodedAt || new Date().toISOString() } : null;
+            document.getElementById('preferenceAddressBuilding').value = address.buildingName || '';
             document.getElementById('preferenceAddressLine1').value = address.line1 || '';
             document.getElementById('preferenceAddressLine2').value = address.line2 || '';
             document.getElementById('preferenceLandmark').value = address.landmark || '';
@@ -943,19 +949,15 @@
                 try {
                     const result = await CirvioAPI.lookupDeliveryLocation(position.coords.latitude, position.coords.longitude);
                     const address = result.deliveryAddress || {};
-                    const fields = { preferenceAddressLine1: 'line1', preferenceAddressLine2: 'line2', preferenceLandmark: 'landmark', preferenceAddressCity: 'city', preferenceAddressState: 'state', preferenceAddressPin: 'pinCode' };
+                    const fields = { preferenceAddressBuilding: 'buildingName', preferenceAddressLine1: 'line1', preferenceAddressLine2: 'line2', preferenceLandmark: 'landmark', preferenceAddressCity: 'city', preferenceAddressState: 'state', preferenceAddressPin: 'pinCode' };
                     Object.entries(fields).forEach(([id, key]) => { if (address[key]) document.getElementById(id).value = address[key]; });
                     preferenceDeliveryCoordinates = { latitude: address.latitude, longitude: address.longitude, geocodedAt: address.geocodedAt };
-                    status.textContent = result.addressLookupUnavailable ? 'Exact GPS location saved. Add your address and PIN code manually, then save.' : 'Address found. Review it, add your flat/building if needed, then save.';
+                    status.textContent = result.addressLookupUnavailable ? 'Exact GPS location saved. Add building, address and PIN code manually, then save.' : 'Address found. Review the building, flat/house details and PIN code, then save.';
                 } catch (error) { status.textContent = error.message || 'Could not find an address. Please enter it manually.'; }
             }, error => {
                 status.textContent = error.code === 1 ? 'Allow location access to fill your address, or enter it manually.' : 'Could not get your location. Please try again or enter it manually.';
             }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
         });
-        ['preferenceAddressLine1', 'preferenceAddressLine2', 'preferenceLandmark', 'preferenceAddressCity', 'preferenceAddressState', 'preferenceAddressPin'].forEach(id => {
-            document.getElementById(id).addEventListener('input', () => { preferenceDeliveryCoordinates = null; });
-        });
-
         document.getElementById('preferenceForm').addEventListener('submit', async (event) => {
             event.preventDefault();
             const education = {
@@ -969,6 +971,7 @@
             };
             const interests = [...preferenceInterests.querySelectorAll('input:checked')].map(input => input.value);
             const deliveryAddress = {
+                buildingName: document.getElementById('preferenceAddressBuilding').value.trim(),
                 line1: document.getElementById('preferenceAddressLine1').value.trim(),
                 line2: document.getElementById('preferenceAddressLine2').value.trim(),
                 landmark: document.getElementById('preferenceLandmark').value.trim(),

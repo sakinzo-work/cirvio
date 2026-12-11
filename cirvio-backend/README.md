@@ -20,7 +20,17 @@ Edit `.env`:
 
 ### Password-reset email OTP
 
-Set these backend environment variables to deliver password-reset codes by email:
+Set one of the following email configurations in the backend's production environment to deliver password-reset codes. Credentials must be set in Render's **Environment** settings, never committed to Git.
+
+For Gmail, enable 2-Step Verification for the sender account and create a Google **App Password**. Use that 16-character app password, not the normal Gmail password:
+
+```text
+GMAIL_USER=your-cirvio-gmail@gmail.com
+GMAIL_APP_PASSWORD=your-16-character-google-app-password
+SMTP_FROM=your-cirvio-gmail@gmail.com
+```
+
+The Gmail preset automatically uses `smtp.gmail.com` over the secure port 465. For another provider, set:
 
 ```text
 SMTP_HOST=smtp.your-provider.com
@@ -30,7 +40,7 @@ SMTP_PASS=your-smtp-password
 SMTP_FROM=no-reply@your-domain.com
 ```
 
-Use `SMTP_SECURE=true` only for an SSL SMTP port such as 465. Reset codes are six digits, expire after 10 minutes, and are stored only as hashes.
+Use `SMTP_SECURE=true` only for an SSL SMTP port such as 465. Reset codes are six digits, expire after 10 minutes, and are stored only as hashes. If delivery fails, the code is discarded so an old code can never be used.
 
 ## 2. Create the admin account
 

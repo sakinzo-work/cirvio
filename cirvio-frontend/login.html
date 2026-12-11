@@ -684,7 +684,7 @@
                     <div class="field-group"><label for="passwordResetConfirm">Confirm new password</label><div class="password-control"><input class="auth-input" id="passwordResetConfirm" type="password" autocomplete="new-password" minlength="6"><button class="password-visibility-btn" type="button" data-password-toggle="passwordResetConfirm" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div></div>
                 </div>
                 <div class="auth-note" id="passwordResetStatus" role="status" aria-live="polite"></div>
-                <div class="setup-actions"><button class="btn btn-terracotta" type="submit" id="passwordResetSubmit">Send code</button><button class="btn btn-outline" type="button" id="closePasswordResetBtn">Cancel</button></div>
+                <div class="setup-actions"><button class="btn btn-terracotta" type="submit" id="passwordResetSubmit">Send code</button><button class="btn btn-outline" type="button" id="resendPasswordResetBtn" hidden>Resend code</button><button class="btn btn-outline" type="button" id="closePasswordResetBtn">Cancel</button></div>
             </form>
         </div>
     </div>
@@ -811,6 +811,7 @@
         const passwordResetStatus = document.getElementById('passwordResetStatus');
         const passwordResetCodeFields = document.getElementById('passwordResetCodeFields');
         const passwordResetSubmit = document.getElementById('passwordResetSubmit');
+        const resendPasswordResetBtn = document.getElementById('resendPasswordResetBtn');
         const preferenceOverlay = document.getElementById('preferenceOverlay');
         const preferenceStatus = document.getElementById('preferenceStatus');
         const preferenceLevel = document.getElementById('preferenceLevel');
@@ -845,6 +846,7 @@
             passwordResetCodeSent = false;
             passwordResetCodeFields.hidden = true;
             passwordResetSubmit.textContent = 'Send code';
+            resendPasswordResetBtn.hidden = true;
             document.getElementById('passwordResetCopy').textContent = 'Enter your account email and we will send a 6-digit reset code.';
             document.getElementById('passwordResetEmail').value = document.getElementById('email').value.trim();
             document.getElementById('passwordResetOtp').value = '';
@@ -1164,6 +1166,7 @@
                     const result = await CirvioAPI.requestPasswordReset(email);
                     passwordResetCodeSent = true;
                     passwordResetCodeFields.hidden = false;
+                    resendPasswordResetBtn.hidden = false;
                     passwordResetSubmit.textContent = 'Reset password';
                     document.getElementById('passwordResetCopy').textContent = 'Enter the 6-digit code from your email and choose a new password.';
                     setPasswordResetStatus(result.message || 'Check your email for the reset code.', 'ok');
@@ -1187,6 +1190,15 @@
                 passwordResetSubmit.disabled = false;
                 passwordResetSubmit.textContent = passwordResetCodeSent ? 'Reset password' : 'Send code';
             }
+        });
+
+        resendPasswordResetBtn.addEventListener('click', () => {
+            passwordResetCodeSent = false;
+            passwordResetCodeFields.hidden = true;
+            resendPasswordResetBtn.hidden = true;
+            passwordResetSubmit.textContent = 'Send code';
+            setPasswordResetStatus('You can request a new code now.', '');
+            document.getElementById('passwordResetEmail').focus();
         });
 
         bindPasswordVisibilityControls();

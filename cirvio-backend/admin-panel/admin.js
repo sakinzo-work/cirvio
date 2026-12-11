@@ -207,7 +207,12 @@ function activateTab(tab, { historyMode = 'push', load = true } = {}) {
     if (tab !== activeTab) document.getElementById('globalSearchInput').value = '';
     if (tab === 'purchases') {
         const search = document.getElementById('purchasesSearchInput');
-        if (search) search.value = '';
+        if (search) {
+            search.value = '';
+            search.defaultValue = '';
+            search.setAttribute('value', '');
+        }
+        document.getElementById('globalSearchInput').value = '';
         AdminTables.filter('purchasesTable', '');
     }
     activeTab = tab;
@@ -1002,6 +1007,21 @@ async function loadPurchases(options = {}) {
         </tr>`).join('') : emptyRow(5, 'No recent purchases yet.');
     applyActiveSearchFilter();
 }
+
+// Browsers and password managers occasionally restore an admin email into a
+// search field. Purchases must always open unfiltered so new orders are visible.
+function clearRestoredPurchaseSearch() {
+    const search = document.getElementById('purchasesSearchInput');
+    const global = document.getElementById('globalSearchInput');
+    if (search && /@cirvio\.com/i.test(search.value)) {
+        search.value = '';
+        search.defaultValue = '';
+        search.setAttribute('value', '');
+    }
+    if (global && /@cirvio\.com/i.test(global.value)) global.value = '';
+    if (activeTab === 'purchases') applyActiveSearchFilter();
+}
+window.addEventListener('pageshow', () => window.setTimeout(clearRestoredPurchaseSearch, 0));
 
 function purchaseRowKey(row) {
     return `${String(row.orderId)}:${String(row.product?._id || row.product || row.title || '')}`;

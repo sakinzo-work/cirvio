@@ -23,7 +23,6 @@
     const routeHelp = route => route?.available ? 'Road distance from saved addresses.' : (route?.reason || 'Add a complete address and PIN code to calculate this route.');
     const addressCard = (title, person, point) => `<article class="purchase-route-address"><span>${esc(title)}</span><strong>${esc(person?.name || point?.label || title)}</strong><p>${esc(point?.address || 'Address unavailable')}${point?.pinCode ? '<br>PIN ' + esc(point.pinCode) : ''}</p></article>`;
     const directionUrl = (from, to) => 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(from || '') + '&destination=' + encodeURIComponent(to || '') + '&travelmode=driving';
-    const directionEmbedUrl = (from, to) => 'https://www.google.com/maps?output=embed&f=d&source=s_d&saddr=' + encodeURIComponent(from || '') + '&daddr=' + encodeURIComponent(to || '');
     let routeData;
     let routeMap;
     let routeLayers;
@@ -55,15 +54,6 @@
 
     function renderMap(route, definition) {
         const leafletLayer = document.getElementById('purchaseRouteLeafletMap');
-        const googleMap = document.getElementById('purchaseRouteGoogleMap');
-        if (definition.from?.address && definition.to?.address) {
-            leafletLayer.hidden = true;
-            googleMap.hidden = false;
-            googleMap.src = directionEmbedUrl(definition.from.address, definition.to.address);
-            return;
-        }
-        googleMap.hidden = true;
-        googleMap.removeAttribute('src');
         leafletLayer.hidden = false;
         const map = initialiseMap();
         if (!map) return;
@@ -81,6 +71,9 @@
             bounds = points;
         } else {
             [start, end].forEach(point => { if (point && Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lon))) bounds.push([Number(point.lat), Number(point.lon)]); });
+            if (bounds.length === 2) {
+                window.L.polyline(bounds, { color: '#20e7ad', weight: 4, opacity: .85, dashArray: '10 8' }).addTo(routeLayers);
+            }
         }
         if (bounds.length > 1) map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
         else if (bounds.length === 1) map.setView(bounds[0], 15);

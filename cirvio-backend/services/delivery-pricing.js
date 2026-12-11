@@ -1,7 +1,7 @@
-const DELIVERY_DISCOUNT_MID_ORDER = 20;
+const DELIVERY_DISCOUNT_MID_ORDER = 30;
 const FREE_DELIVERY_THRESHOLD = 1000;
-const FREE_DELIVERY_MAX_WEIGHT_KG = 1;
-const HEAVY_ORDER_MAX_DISCOUNT = 80;
+const FREE_DELIVERY_MAX_WEIGHT_KG = 2;
+const HEAVY_ORDER_MAX_DISCOUNT = 0;
 const COURIER_HANDLING_FEE = 30;
 
 function money(value) { return Math.round((Number(value) || 0) * 100) / 100; }
@@ -13,10 +13,11 @@ function readableDistance(value) { return money(value); }
 function localBaseFee(distanceKm) {
     const distance = positive(distanceKm);
     if (!distance) throw new Error('Route distance is required to calculate local delivery');
-    if (distance <= 3) return 49;
-    if (distance <= 6) return 69;
-    if (distance <= 10) return 89;
-    if (distance <= 15) return 119;
+    if (distance <= 2) return 49;
+    if (distance <= 5) return 69;
+    if (distance <= 8) return 89;
+    if (distance <= 12) return 119;
+    if (distance <= 15) return 149;
     return null;
 }
 
@@ -24,9 +25,9 @@ function courierBaseFee(weightKg) {
     const weight = positive(weightKg);
     if (!weight) throw new Error('Shipment weight is required to calculate courier delivery');
     if (weight <= 0.5) return { baseFee: 69, quoteStatus: 'calculated' };
-    if (weight <= 1) return { baseFee: 89, quoteStatus: 'calculated' };
-    if (weight <= 2) return { baseFee: 119, quoteStatus: 'calculated' };
-    if (weight <= 5) return { baseFee: 179, quoteStatus: 'calculated' };
+    if (weight <= 1) return { baseFee: 99, quoteStatus: 'calculated' };
+    if (weight <= 2) return { baseFee: 139, quoteStatus: 'calculated' };
+    if (weight <= 5) return { baseFee: 199, quoteStatus: 'calculated' };
     return { baseFee: null, quoteStatus: 'needs-courier-quote' };
 }
 

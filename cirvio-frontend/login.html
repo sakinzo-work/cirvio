@@ -184,32 +184,6 @@
             background: #42a35f;
         }
 
-        .auth-tabs {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px;
-            padding: 5px;
-            background: #F1E7D6;
-            border-radius: 8px;
-            margin-bottom: 20px;
-        }
-
-        .auth-tab {
-            border: 0;
-            min-height: 40px;
-            border-radius: 6px;
-            background: transparent;
-            color: #7d7662;
-            font: 800 .84rem var(--font-body);
-            cursor: pointer;
-        }
-
-        .auth-tab.active {
-            background: #fff;
-            color: var(--olive-deep);
-            box-shadow: 0 8px 18px rgba(46, 54, 36, .08);
-        }
-
         .auth-mode {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -231,15 +205,6 @@
             border-color: var(--terracotta);
             background: rgba(200, 117, 79, .11);
             color: var(--terracotta-deep);
-        }
-
-        .auth-form-panel {
-            display: none;
-            animation: panelIn .24s ease both;
-        }
-
-        .auth-form-panel.active {
-            display: block;
         }
 
         .field-group {
@@ -271,6 +236,13 @@
             border-color: rgba(200, 117, 79, .72);
             box-shadow: 0 0 0 4px rgba(200, 117, 79, .12);
         }
+
+        .password-control { position: relative; }
+        .password-control .auth-input { padding-right: 50px; }
+        .password-visibility-btn { position: absolute; right: 7px; top: 50%; width: 36px; height: 36px; display: grid; place-items: center; transform: translateY(-50%); border: 0; border-radius: 50%; color: #6f6a58; background: transparent; cursor: pointer; }
+        .password-visibility-btn:hover, .password-visibility-btn:focus-visible { color: var(--olive-deep); background: #f2eadb; outline: 0; }
+        .password-visibility-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+        .forgot-password-btn { margin: 2px 0 0 auto; padding: 0; border: 0; color: var(--terracotta-deep); background: transparent; font: 800 .78rem var(--font-body); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
         .auth-actions {
             display: grid;
@@ -619,12 +591,7 @@
                     <div class="auth-chip"><span></span> Secure</div>
                 </div>
 
-                <div class="auth-tabs" role="tablist" aria-label="Login method">
-                    <button class="auth-tab active" type="button" data-panel="emailPanel">Email</button>
-                    <button class="auth-tab" type="button" data-panel="phonePanel">Phone OTP</button>
-                </div>
-
-                <div class="auth-form-panel active" id="emailPanel">
+                <div id="emailPanel">
                     <div class="auth-mode" aria-label="Account mode">
                         <button class="mode-btn active" type="button" data-mode="login">Login</button>
                         <button class="mode-btn" type="button" data-mode="signup">Sign up</button>
@@ -643,7 +610,8 @@
 
                         <div class="field-group">
                             <label for="password">Password</label>
-                            <input class="auth-input" id="password" type="password" autocomplete="current-password" placeholder="Minimum 6 characters" required>
+                            <div class="password-control"><input class="auth-input" id="password" type="password" autocomplete="current-password" placeholder="Minimum 6 characters" required><button class="password-visibility-btn" type="button" data-password-toggle="password" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div>
+                            <button type="button" class="forgot-password-btn" id="forgotPasswordBtn">Forgot password?</button>
                         </div>
 
                         <div class="auth-actions">
@@ -662,24 +630,6 @@
                         </svg>
                         Continue with Google
                     </button>
-                </div>
-
-                <div class="auth-form-panel" id="phonePanel">
-                    <form id="phoneForm" novalidate>
-                        <div class="field-group">
-                            <label for="phone">Mobile number</label>
-                            <input class="auth-input" id="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210" required>
-                        </div>
-
-                        <div class="field-group" id="otpWrap" style="display:none;">
-                            <label for="otp">One-time code</label>
-                            <input class="auth-input" id="otp" inputmode="numeric" autocomplete="one-time-code" placeholder="6 digit OTP">
-                        </div>
-
-                        <div class="auth-actions">
-                            <button class="btn btn-terracotta" type="submit" id="phoneSubmit">Send OTP</button>
-                        </div>
-                    </form>
                 </div>
 
                 <div class="auth-note" id="statusText"></div>
@@ -705,17 +655,36 @@
             <form id="passwordSetupForm" novalidate>
                 <div class="field-group">
                     <label for="setupPassword">New password</label>
-                    <input class="auth-input" id="setupPassword" type="password" autocomplete="new-password" minlength="6" placeholder="Minimum 6 characters" required>
+                    <div class="password-control"><input class="auth-input" id="setupPassword" type="password" autocomplete="new-password" minlength="6" placeholder="Minimum 6 characters" required><button class="password-visibility-btn" type="button" data-password-toggle="setupPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div>
                 </div>
                 <div class="field-group">
                     <label for="setupPasswordConfirm">Confirm password</label>
-                    <input class="auth-input" id="setupPasswordConfirm" type="password" autocomplete="new-password" minlength="6" required>
+                    <div class="password-control"><input class="auth-input" id="setupPasswordConfirm" type="password" autocomplete="new-password" minlength="6" required><button class="password-visibility-btn" type="button" data-password-toggle="setupPasswordConfirm" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div>
                 </div>
                 <div class="auth-note" id="setupStatusText"></div>
                 <div class="setup-actions">
                     <button class="btn btn-terracotta" type="submit" id="setupPasswordSubmit">Save Password</button>
                     <button class="btn btn-outline" type="button" id="setupLaterBtn">Later</button>
                 </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="setup-overlay" id="passwordResetOverlay" role="dialog" aria-modal="true" aria-labelledby="passwordResetTitle">
+        <div class="setup-dialog">
+            <div class="setup-dialog-head">
+                <div class="setup-dialog-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-6 6v3"/><path d="M6 12H4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-2-2H8"/><path d="M12 16v1"/></svg></div>
+                <div><h3 id="passwordResetTitle">Reset password</h3><p id="passwordResetCopy">Enter your account email and we will send a 6-digit reset code.</p></div>
+            </div>
+            <form id="passwordResetForm" novalidate>
+                <div class="field-group"><label for="passwordResetEmail">Email address</label><input class="auth-input" id="passwordResetEmail" type="email" autocomplete="email" placeholder="you@college.edu" required></div>
+                <div id="passwordResetCodeFields" hidden>
+                    <div class="field-group"><label for="passwordResetOtp">Reset code</label><input class="auth-input" id="passwordResetOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"></div>
+                    <div class="field-group"><label for="passwordResetPassword">New password</label><div class="password-control"><input class="auth-input" id="passwordResetPassword" type="password" autocomplete="new-password" minlength="6" placeholder="Minimum 6 characters"><button class="password-visibility-btn" type="button" data-password-toggle="passwordResetPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div></div>
+                    <div class="field-group"><label for="passwordResetConfirm">Confirm new password</label><div class="password-control"><input class="auth-input" id="passwordResetConfirm" type="password" autocomplete="new-password" minlength="6"><button class="password-visibility-btn" type="button" data-password-toggle="passwordResetConfirm" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div></div>
+                </div>
+                <div class="auth-note" id="passwordResetStatus" role="status" aria-live="polite"></div>
+                <div class="setup-actions"><button class="btn btn-terracotta" type="submit" id="passwordResetSubmit">Send code</button><button class="btn btn-outline" type="button" id="closePasswordResetBtn">Cancel</button></div>
             </form>
         </div>
     </div>
@@ -823,7 +792,7 @@
         const params = new URLSearchParams(location.search);
         const nextUrl = params.get('next') || 'index.html';
         let signupMode = false;
-        let otpSent = false;
+        let passwordResetCodeSent = false;
         let googleLoginUser = null;
         let pendingPreferenceUser = null;
         let preferenceTaxonomy = null;
@@ -838,6 +807,10 @@
         const passwordSetupOverlay = document.getElementById('passwordSetupOverlay');
         const setupStatusText = document.getElementById('setupStatusText');
         const setupPasswordSubmit = document.getElementById('setupPasswordSubmit');
+        const passwordResetOverlay = document.getElementById('passwordResetOverlay');
+        const passwordResetStatus = document.getElementById('passwordResetStatus');
+        const passwordResetCodeFields = document.getElementById('passwordResetCodeFields');
+        const passwordResetSubmit = document.getElementById('passwordResetSubmit');
         const preferenceOverlay = document.getElementById('preferenceOverlay');
         const preferenceStatus = document.getElementById('preferenceStatus');
         const preferenceLevel = document.getElementById('preferenceLevel');
@@ -849,6 +822,40 @@
             statusText.textContent = message || '';
             statusText.className = 'auth-note ' + type;
         }
+
+        function bindPasswordVisibilityControls() {
+            document.querySelectorAll('[data-password-toggle]').forEach(button => {
+                button.addEventListener('click', () => {
+                    const input = document.getElementById(button.dataset.passwordToggle);
+                    if (!input) return;
+                    const showing = input.type === 'password';
+                    input.type = showing ? 'text' : 'password';
+                    button.setAttribute('aria-pressed', String(showing));
+                    button.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
+                });
+            });
+        }
+
+        function setPasswordResetStatus(message = '', type = '') {
+            passwordResetStatus.textContent = message;
+            passwordResetStatus.className = 'auth-note ' + type;
+        }
+
+        function openPasswordReset() {
+            passwordResetCodeSent = false;
+            passwordResetCodeFields.hidden = true;
+            passwordResetSubmit.textContent = 'Send code';
+            document.getElementById('passwordResetCopy').textContent = 'Enter your account email and we will send a 6-digit reset code.';
+            document.getElementById('passwordResetEmail').value = document.getElementById('email').value.trim();
+            document.getElementById('passwordResetOtp').value = '';
+            document.getElementById('passwordResetPassword').value = '';
+            document.getElementById('passwordResetConfirm').value = '';
+            setPasswordResetStatus('');
+            passwordResetOverlay.classList.add('open');
+            setTimeout(() => document.getElementById('passwordResetEmail').focus(), 50);
+        }
+
+        function closePasswordReset() { passwordResetOverlay.classList.remove('open'); }
 
         function finishLogin(user) {
             if (user && user.onboardingCompleted !== true) {
@@ -1046,18 +1053,6 @@
             setStatus('');
         }
 
-        document.querySelectorAll('.auth-tab').forEach(tab => {
-            tab.addEventListener('click', () => {
-                document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
-                document.querySelectorAll('.auth-form-panel').forEach(panel => panel.classList.remove('active'));
-                tab.classList.add('active');
-                document.getElementById(tab.dataset.panel).classList.add('active');
-                authTitle.textContent = tab.dataset.panel === 'phonePanel' ? 'Phone login' : (signupMode ? 'Create account' : 'Login');
-                authSub.textContent = tab.dataset.panel === 'phonePanel' ? 'Use an OTP to access your account.' : (signupMode ? 'Start buying and listing on CIRVIO.' : 'Continue with your CIRVIO account.');
-                setStatus('');
-            });
-        });
-
         document.querySelectorAll('.mode-btn').forEach(btn => {
             btn.addEventListener('click', () => setMode(btn.dataset.mode));
         });
@@ -1155,37 +1150,46 @@
             finishLogin(googleLoginUser || CirvioStore.getProfile());
         });
 
-        document.getElementById('phoneForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const phone = document.getElementById('phone').value.trim();
-            const otp = document.getElementById('otp').value.trim();
-            const name = document.getElementById('name').value.trim();
-            const btn = document.getElementById('phoneSubmit');
+        document.getElementById('forgotPasswordBtn').addEventListener('click', openPasswordReset);
+        document.getElementById('closePasswordResetBtn').addEventListener('click', closePasswordReset);
+        passwordResetOverlay.addEventListener('click', event => { if (event.target === passwordResetOverlay) closePasswordReset(); });
+        document.getElementById('passwordResetForm').addEventListener('submit', async event => {
+            event.preventDefault();
+            const email = document.getElementById('passwordResetEmail').value.trim();
+            if (!/^\S+@\S+\.\S+$/.test(email)) { setPasswordResetStatus('Enter a valid email address.', 'error'); return; }
             try {
-                btn.disabled = true;
-                if (!otpSent) {
-                    btn.textContent = 'Sending...';
-                    await CirvioAPI.startPhoneOtp(phone);
-                    otpSent = true;
-                    document.getElementById('otpWrap').style.display = '';
-                    btn.textContent = 'Verify OTP';
-                    setStatus('OTP sent. Enter the code to continue.', 'ok');
-                } else {
-                    if (!otp) {
-                        setStatus('Enter the OTP code first.', 'error');
-                        return;
-                    }
-                    btn.textContent = 'Verifying...';
-                    const data = await CirvioAPI.verifyPhoneOtp(phone, otp, name);
-                    finishLogin(data.user);
+                passwordResetSubmit.disabled = true;
+                if (!passwordResetCodeSent) {
+                    passwordResetSubmit.textContent = 'Sending...';
+                    const result = await CirvioAPI.requestPasswordReset(email);
+                    passwordResetCodeSent = true;
+                    passwordResetCodeFields.hidden = false;
+                    passwordResetSubmit.textContent = 'Reset password';
+                    document.getElementById('passwordResetCopy').textContent = 'Enter the 6-digit code from your email and choose a new password.';
+                    setPasswordResetStatus(result.message || 'Check your email for the reset code.', 'ok');
+                    document.getElementById('passwordResetOtp').focus();
+                    return;
                 }
-            } catch (err) {
-                setStatus(err.message, 'error');
+                const otp = document.getElementById('passwordResetOtp').value.trim();
+                const password = document.getElementById('passwordResetPassword').value;
+                const confirm = document.getElementById('passwordResetConfirm').value;
+                if (!/^\d{6}$/.test(otp)) { setPasswordResetStatus('Enter the 6-digit reset code.', 'error'); return; }
+                if (password.length < 6) { setPasswordResetStatus('Password must be at least 6 characters.', 'error'); return; }
+                if (password !== confirm) { setPasswordResetStatus('Passwords do not match.', 'error'); return; }
+                passwordResetSubmit.textContent = 'Resetting...';
+                const result = await CirvioAPI.confirmPasswordReset(email, otp, password);
+                setPasswordResetStatus(result.message || 'Password reset successfully. You can now sign in.', 'ok');
+                document.getElementById('password').value = '';
+                setTimeout(closePasswordReset, 900);
+            } catch (error) {
+                setPasswordResetStatus(error.message || 'Could not reset your password.', 'error');
             } finally {
-                btn.disabled = false;
-                if (otpSent) btn.textContent = 'Verify OTP';
+                passwordResetSubmit.disabled = false;
+                passwordResetSubmit.textContent = passwordResetCodeSent ? 'Reset password' : 'Send code';
             }
         });
+
+        bindPasswordVisibilityControls();
 
         initCirvioChrome('profile');
     </script>

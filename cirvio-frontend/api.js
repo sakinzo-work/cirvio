@@ -206,19 +206,17 @@ const CirvioAPI = {
         if (data.user) localStorage.setItem('cirvio_profile', JSON.stringify(data.user));
         return data;
     },
-    startPhoneOtp(phone) {
-        return this.request('/api/auth/phone/start', {
+    requestPasswordReset(email) {
+        return this.request('/api/auth/password-reset/request', {
             method: 'POST',
-            body: JSON.stringify({ phone })
+            body: JSON.stringify({ email })
         });
     },
-    async verifyPhoneOtp(phone, otp, name) {
-        const data = await this.request('/api/auth/phone/verify', {
+    confirmPasswordReset(email, otp, password) {
+        return this.request('/api/auth/password-reset/confirm', {
             method: 'POST',
-            body: JSON.stringify({ phone, otp, name })
+            body: JSON.stringify({ email, otp, password })
         });
-        this.setSession(data.token, data.user);
-        return data;
     },
     async refreshSession({ force = false } = {}) {
         const token = this.token();

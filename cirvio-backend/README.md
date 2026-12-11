@@ -18,6 +18,20 @@ Edit `.env`:
 - `JWT_SECRET` - a long random string. Set it once in the production host's persistent environment settings and never regenerate it during deploys; changing it invalidates every existing login.
 - `ADMIN_EMAIL` / `ADMIN_PASSWORD` — credentials for your first admin login
 
+### Password-reset email OTP
+
+Set these backend environment variables to deliver password-reset codes by email:
+
+```text
+SMTP_HOST=smtp.your-provider.com
+SMTP_PORT=587
+SMTP_USER=your-smtp-user
+SMTP_PASS=your-smtp-password
+SMTP_FROM=no-reply@your-domain.com
+```
+
+Use `SMTP_SECURE=true` only for an SSL SMTP port such as 465. Reset codes are six digits, expire after 10 minutes, and are stored only as hashes.
+
 ## 2. Create the admin account
 
 ```bash

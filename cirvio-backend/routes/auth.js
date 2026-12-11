@@ -1,6 +1,7 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const https = require('https');
+const crypto = require('crypto');
 const User = require('../models/User');
 const Product = require('../models/Product');
 const Notification = require('../models/Notification');
@@ -8,9 +9,9 @@ const { protect } = require('../middleware/auth');
 const { normalizeEducationProfile, normalizeInterests } = require('../services/listing-categories');
 const { reverseGeocodeLocation } = require('../services/delivery-distance');
 const push = require('../services/message-notifications');
+const { sendPasswordResetOtp } = require('../services/password-reset-email');
 
 const router = express.Router();
-const phoneOtps = new Map();
 let firebaseCertCache = { expiresAt: 0, certs: null };
 
 function signToken(user) {
@@ -138,8 +139,8 @@ function firebaseProjectId() {
     return process.env.FIREBASE_PROJECT_ID || 'cirvio';
 }
 
-function normalizePhone(phone = '') {
-    return String(phone).replace(/[^\d+]/g, '');
+function resetOtpHash(email, otp) {
+    return crypto.createHash('sha256').update(`${email}:${otp}:${process.env.JWT_SECRET || ''}`).digest('hex');
 }
 
 function getJson(url) {
@@ -254,6 +255,68 @@ router.post('/login', async (req, res) => {
     }
 });
 
+// Email OTP password reset. The code is hashed in MongoDB and is never sent
+// back to the browser. Request responses stay generic to protect account privacy.
+router.post('/password-reset/request', async (req, res) => {
+    try {
+        const email = String(req.body.email || '').trim().toLowerCase();
+        if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ message: 'Enter a valid email address.' });
+        const user = await User.findOne({ email }).select('+passwordResetOtpHash +passwordResetExpiresAt +passwordResetRequestedAt +passwordResetAttempts');
+        const response = { message: 'If an account exists for this email, a reset code has been sent.' };
+        if (!user || user.status === 'suspended') return res.json(response);
+        if (user.passwordResetRequestedAt && Date.now() - new Date(user.passwordResetRequestedAt).getTime() < 60 * 1000) return res.json(response);
+
+        const otp = String(crypto.randomInt(100000, 1000000));
+        user.passwordResetOtpHash = resetOtpHash(email, otp);
+        user.passwordResetExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+        user.passwordResetRequestedAt = new Date();
+        user.passwordResetAttempts = 0;
+        await user.save();
+        try {
+            await sendPasswordResetOtp({ email: user.email, otp });
+        } catch (error) {
+            user.passwordResetOtpHash = '';
+            user.passwordResetExpiresAt = null;
+            user.passwordResetRequestedAt = null;
+            await user.save();
+            throw error;
+        }
+        return res.json(response);
+    } catch (err) {
+        res.status(err.status || 500).json({ message: err.message || 'Could not send the reset code.' });
+    }
+});
+
+router.post('/password-reset/confirm', async (req, res) => {
+    try {
+        const email = String(req.body.email || '').trim().toLowerCase();
+        const otp = String(req.body.otp || '').trim();
+        const password = String(req.body.password || '');
+        if (!/^\S+@\S+\.\S+$/.test(email) || !/^\d{6}$/.test(otp)) return res.status(400).json({ message: 'Enter your email and the 6-digit code.' });
+        if (password.length < 6) return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+        const user = await User.findOne({ email }).select('+password +passwordResetOtpHash +passwordResetExpiresAt +passwordResetAttempts');
+        if (!user || !user.passwordResetOtpHash || !user.passwordResetExpiresAt || user.passwordResetExpiresAt.getTime() < Date.now()) {
+            return res.status(400).json({ message: 'This code is invalid or has expired. Request a new one.' });
+        }
+        if (user.passwordResetAttempts >= 5) return res.status(429).json({ message: 'Too many attempts. Request a new code.' });
+        if (user.passwordResetOtpHash !== resetOtpHash(email, otp)) {
+            user.passwordResetAttempts += 1;
+            await user.save();
+            return res.status(400).json({ message: 'This code is invalid or has expired. Request a new one.' });
+        }
+        user.password = password;
+        user.passwordSet = true;
+        user.passwordResetOtpHash = '';
+        user.passwordResetExpiresAt = null;
+        user.passwordResetRequestedAt = null;
+        user.passwordResetAttempts = 0;
+        await user.save();
+        return res.json({ message: 'Password reset successfully. You can now sign in.' });
+    } catch (err) {
+        res.status(err.status || 500).json({ message: err.message || 'Could not reset your password.' });
+    }
+});
+
 // POST /api/auth/google
 router.post('/google', async (req, res) => {
     try {
@@ -305,85 +368,6 @@ router.post('/google', async (req, res) => {
     }
 });
 
-// POST /api/auth/phone/start
-router.post('/phone/start', async (req, res) => {
-    const phone = normalizePhone(req.body.phone);
-    if (!phone || phone.length < 10) return res.status(400).json({ message: 'Valid phone number required' });
-    if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN || !process.env.TWILIO_FROM_NUMBER) {
-        return res.status(503).json({ message: 'Phone OTP is not configured. Add Twilio credentials first.' });
-    }
-
-    const otp = String(Math.floor(100000 + Math.random() * 900000));
-    phoneOtps.set(phone, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
-
-    // Keep dependency-free: use Twilio REST API directly.
-    const payload = new URLSearchParams({
-        To: phone,
-        From: process.env.TWILIO_FROM_NUMBER,
-        Body: `Your CIRVIO login code is ${otp}. It expires in 5 minutes.`
-    }).toString();
-    const auth = Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
-    const options = {
-        method: 'POST',
-        hostname: 'api.twilio.com',
-        path: `/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`,
-        headers: {
-            Authorization: `Basic ${auth}`,
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'Content-Length': Buffer.byteLength(payload)
-        }
-    };
-
-    const twilioReq = https.request(options, twilioRes => {
-        let body = '';
-        twilioRes.on('data', chunk => { body += chunk; });
-        twilioRes.on('end', () => {
-            if (twilioRes.statusCode >= 200 && twilioRes.statusCode < 300) {
-                return res.json({ message: 'OTP sent', phone });
-            }
-            phoneOtps.delete(phone);
-            return res.status(502).json({ message: 'Could not send OTP', error: body });
-        });
-    });
-    twilioReq.on('error', err => {
-        phoneOtps.delete(phone);
-        res.status(502).json({ message: 'Could not send OTP', error: err.message });
-    });
-    twilioReq.write(payload);
-    twilioReq.end();
-});
-
-// POST /api/auth/phone/verify
-router.post('/phone/verify', async (req, res) => {
-    try {
-        const phone = normalizePhone(req.body.phone);
-        const otp = String(req.body.otp || '').trim();
-        const record = phoneOtps.get(phone);
-        if (!record || record.expiresAt < Date.now() || record.otp !== otp) {
-            return res.status(401).json({ message: 'Invalid or expired OTP' });
-        }
-        phoneOtps.delete(phone);
-
-        const digits = phone.replace(/\D/g, '');
-        const email = `${digits}@phone.cirvio.local`;
-        let user = await User.findOne({ email });
-        if (!user) {
-            user = await User.create({
-                name: req.body.name || `Student ${digits.slice(-4)}`,
-                email,
-                password: `phone:${digits}:${process.env.JWT_SECRET}`,
-                phone,
-                authProvider: 'phone',
-                passwordSet: false,
-                verified: true
-            });
-        }
-        if (user.status === 'suspended') return res.status(403).json({ message: 'Account suspended' });
-        return issueSession(user, res);
-    } catch (err) {
-        res.status(500).json({ message: 'Phone login failed', error: err.message });
-    }
-});
 
 // GET /api/auth/me
 router.get('/me', protect, async (req, res) => {

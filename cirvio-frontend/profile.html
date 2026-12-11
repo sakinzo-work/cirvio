@@ -404,17 +404,17 @@
                             <div class="field-row">
                                 <div class="field-group" id="currentPasswordWrap">
                                     <label for="currentPassword">Current password</label>
-                                    <input type="password" id="currentPassword" autocomplete="current-password" required>
+                                    <div class="field-password-control"><input type="password" id="currentPassword" autocomplete="current-password" required><button type="button" class="field-password-toggle" data-profile-password-toggle="currentPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div>
                                 </div>
                                 <div class="field-group">
                                     <label for="newPassword">New password</label>
-                                    <input type="password" id="newPassword" autocomplete="new-password" minlength="6" required>
+                                    <div class="field-password-control"><input type="password" id="newPassword" autocomplete="new-password" minlength="6" required><button type="button" class="field-password-toggle" data-profile-password-toggle="newPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div>
                                 </div>
                             </div>
                             <div class="field-row password-confirm-row">
                                 <div class="field-group">
                                     <label for="confirmPassword">Confirm new password</label>
-                                    <input type="password" id="confirmPassword" autocomplete="new-password" minlength="6" required>
+                                    <div class="field-password-control"><input type="password" id="confirmPassword" autocomplete="new-password" minlength="6" required><button type="button" class="field-password-toggle" data-profile-password-toggle="confirmPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div>
                                     <span class="hint">Use at least 6 characters.</span>
                                 </div>
                                 <div class="password-note">
@@ -836,6 +836,15 @@
         tabButtons.forEach(b => b.addEventListener('click', () => { setActiveTab(b.dataset.tab); if (b.dataset.tab === 'orders') loadBuyerOrders(); }));
         document.querySelectorAll('[data-open-profile-tab="orders"]').forEach(button => button.addEventListener('click', () => { setActiveTab('orders'); loadBuyerOrders(); }));
         document.getElementById('refreshOrdersBtn').addEventListener('click', loadBuyerOrders);
+
+        document.querySelectorAll('[data-profile-password-toggle]').forEach(button => button.addEventListener('click', () => {
+            const input = document.getElementById(button.dataset.profilePasswordToggle);
+            if (!input) return;
+            const showing = input.type === 'password';
+            input.type = showing ? 'text' : 'password';
+            button.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
+            button.setAttribute('aria-pressed', String(showing));
+        }));
 
         /* ---------- settings form ---------- */
         const applyProfileLocation = (address = {}) => {

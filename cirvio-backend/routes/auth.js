@@ -387,11 +387,20 @@ router.get('/me', protect, async (req, res) => {
 
 // POST /api/auth/me/delivery-location — reverse-geocode a device location for address review.
 router.post('/me/delivery-location', protect, async (req, res) => {
+    const latitude = Number(req.body?.latitude);
+    const longitude = Number(req.body?.longitude);
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+        return res.status(400).json({ message: 'Your current location is invalid. Please try again.' });
+    }
     try {
-        const deliveryAddress = await reverseGeocodeLocation(req.body?.latitude, req.body?.longitude);
+        const deliveryAddress = await reverseGeocodeLocation(latitude, longitude);
         res.json({ deliveryAddress });
     } catch (err) {
-        res.status(err.status || 400).json({ message: err.message || 'Could not find an address for this location' });
+        // A device GPS coordinate is still useful for the delivery map if the address lookup service is busy.
+        res.json({
+            deliveryAddress: { line1: '', line2: '', landmark: '', city: '', state: '', pinCode: '', latitude, longitude, geocodedAt: new Date() },
+            addressLookupUnavailable: true
+        });
     }
 });
 

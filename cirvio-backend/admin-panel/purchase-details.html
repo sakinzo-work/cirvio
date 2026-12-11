@@ -21,7 +21,7 @@
     <section class="purchase-route-map-pane">
       <div class="purchase-route-map-head"><div><span class="eyebrow">Live delivery route</span><h1 id="purchaseRouteTitle">Loading purchase…</h1><p id="purchaseRouteCaption">Preparing seller-to-buyer directions.</p></div><a id="purchaseRouteExternal" class="row-btn btn-view" target="_blank" rel="noopener">Open Maps</a></div>
       <div class="purchase-route-switcher" role="group" aria-label="Route to display"><button type="button" data-route="adminToSeller">Admin → seller</button><button type="button" class="active" data-route="sellerToBuyer">Seller → buyer</button><button type="button" data-route="adminToBuyer">Admin → buyer</button></div>
-      <div id="purchaseRouteMap" class="purchase-route-map" role="region" aria-label="Purchase route map"></div>
+      <div id="purchaseRouteMap" class="purchase-route-map" role="region" aria-label="Purchase route map"><div id="purchaseRouteLeafletMap" class="purchase-route-map-layer"></div><iframe id="purchaseRouteGoogleMap" class="purchase-route-google-map" title="Seller and buyer route map" loading="eager" referrerpolicy="strict-origin-when-cross-origin" hidden></iframe></div>
       <div id="purchaseRouteMapNote" class="purchase-route-map-note">The map displays saved, staff-only delivery addresses.</div>
     </section>
     <aside id="purchaseRouteData" class="purchase-route-data-pane"><div class="purchase-route-loading"><span class="spinner"></span><strong>Loading product and delivery data…</strong></div></aside>

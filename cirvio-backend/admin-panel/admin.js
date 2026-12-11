@@ -660,8 +660,8 @@ function ensureUserLocationMap() {
     if (!element || !window.L) return null;
     if (!userLocationMap) {
         userLocationMap = window.L.map(element, { zoomControl: true, attributionControl: true }).setView([20.5937, 78.9629], 5);
-        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+        window.L.tileLayer('https://{s}.basemaps.cartocdn.com/voyager/{z}/{x}/{y}{r}.png', {
+            subdomains: 'abcd', maxZoom: 20, attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
         }).addTo(userLocationMap);
         userLocationLayers = window.L.layerGroup().addTo(userLocationMap);
     }

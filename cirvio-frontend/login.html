@@ -762,7 +762,7 @@
                     <label for="preferenceAddressPin">PIN code</label>
                     <input class="auth-input" id="preferenceAddressPin" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit PIN code" required>
                 </div>
-                <div class="field-group"><button class="auth-switch" type="button" id="usePreferenceCurrentLocation">Use my current location</button><p class="form-sub" id="preferenceLocationStatus" role="status" aria-live="polite">We will fill the address from GPS for you to review.</p></div>
+                <div class="field-group"><button class="auth-switch" type="button" id="usePreferenceCurrentLocation">Use precise phone GPS</button><p class="form-sub" id="preferenceLocationStatus" role="status" aria-live="polite">We will save your phone GPS location and fill the address for you to review.</p></div>
                 <div class="field-group">
                     <label>Your interests</label>
                     <p class="form-sub">Choose at least one category. You can choose up to 8.</p>
@@ -944,13 +944,13 @@
                     const result = await CirvioAPI.lookupDeliveryLocation(position.coords.latitude, position.coords.longitude);
                     const address = result.deliveryAddress || {};
                     const fields = { preferenceAddressLine1: 'line1', preferenceAddressLine2: 'line2', preferenceLandmark: 'landmark', preferenceAddressCity: 'city', preferenceAddressState: 'state', preferenceAddressPin: 'pinCode' };
-                    Object.entries(fields).forEach(([id, key]) => { document.getElementById(id).value = address[key] || ''; });
+                    Object.entries(fields).forEach(([id, key]) => { if (address[key]) document.getElementById(id).value = address[key]; });
                     preferenceDeliveryCoordinates = { latitude: address.latitude, longitude: address.longitude, geocodedAt: address.geocodedAt };
-                    status.textContent = 'Address found. Review it, add your flat/building if needed, then save.';
+                    status.textContent = result.addressLookupUnavailable ? 'Exact GPS location saved. Add your address and PIN code manually, then save.' : 'Address found. Review it, add your flat/building if needed, then save.';
                 } catch (error) { status.textContent = error.message || 'Could not find an address. Please enter it manually.'; }
             }, error => {
                 status.textContent = error.code === 1 ? 'Allow location access to fill your address, or enter it manually.' : 'Could not get your location. Please try again or enter it manually.';
-            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 });
+            }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
         });
         ['preferenceAddressLine1', 'preferenceAddressLine2', 'preferenceLandmark', 'preferenceAddressCity', 'preferenceAddressState', 'preferenceAddressPin'].forEach(id => {
             document.getElementById(id).addEventListener('input', () => { preferenceDeliveryCoordinates = null; });

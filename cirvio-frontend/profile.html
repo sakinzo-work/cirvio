@@ -364,7 +364,7 @@
                             <div class="field-row"><div class="field-group"><label for="setAddressLine2">Area / locality</label><input type="text" id="setAddressLine2" maxlength="180" autocomplete="address-line2"></div><div class="field-group"><label for="setAddressLandmark">Landmark</label><input type="text" id="setAddressLandmark" maxlength="120"></div></div>
                             <div class="field-row"><div class="field-group"><label for="setAddressCity">City</label><input type="text" id="setAddressCity" maxlength="100" autocomplete="address-level2" required></div><div class="field-group"><label for="setAddressState">State</label><input type="text" id="setAddressState" maxlength="100" autocomplete="address-level1" required></div></div>
                             <div class="field-group"><label for="setAddressPin">PIN code</label><input type="text" id="setAddressPin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="postal-code" required></div>
-                            <div class="address-location-action"><button type="button" class="btn btn-outline" id="useCurrentLocation">Use current location</button><p id="currentLocationStatus" class="form-sub" role="status" aria-live="polite">Use GPS to fill your address, then review it before saving.</p></div>
+                            <div class="address-location-action"><button type="button" class="btn btn-outline" id="useCurrentLocation">Use precise phone GPS</button><p id="currentLocationStatus" class="form-sub" role="status" aria-live="polite">Use your phone GPS to save the exact delivery location, then review the address before saving.</p></div>
                         </section>
                         <div class="field-row">
                             <div class="field-group">
@@ -844,13 +844,13 @@
                     const result = await CirvioAPI.lookupDeliveryLocation(position.coords.latitude, position.coords.longitude);
                     const address = result.deliveryAddress || {};
                     const fields = { setAddressLine1: 'line1', setAddressLine2: 'line2', setAddressLandmark: 'landmark', setAddressCity: 'city', setAddressState: 'state', setAddressPin: 'pinCode' };
-                    Object.entries(fields).forEach(([id, key]) => { document.getElementById(id).value = address[key] || ''; });
+                    Object.entries(fields).forEach(([id, key]) => { if (address[key]) document.getElementById(id).value = address[key]; });
                     profileDeliveryCoordinates = { latitude: address.latitude, longitude: address.longitude, geocodedAt: address.geocodedAt };
-                    status.textContent = 'Address found. Review your flat/building and PIN code, then save the profile.';
+                    status.textContent = result.addressLookupUnavailable ? 'Exact GPS location saved. Add your address and PIN code manually, then save the profile.' : 'Address found. Review your flat/building and PIN code, then save the profile.';
                 } catch (error) { status.textContent = error.message || 'Could not find an address for this location. Please enter it manually.'; }
             }, error => {
                 status.textContent = error.code === 1 ? 'Allow location access to fill your address, or enter it manually.' : 'Could not get your location. Please try again or enter it manually.';
-            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 });
+            }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
         });
         ['setAddressLine1', 'setAddressLine2', 'setAddressLandmark', 'setAddressCity', 'setAddressState', 'setAddressPin'].forEach(id => {
             document.getElementById(id).addEventListener('input', () => { profileDeliveryCoordinates = null; });

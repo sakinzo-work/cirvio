@@ -23,20 +23,21 @@
     const routeHelp = route => route?.available ? 'Road distance from saved addresses.' : (route?.reason || 'Add a complete address and PIN code to calculate this route.');
     const addressCard = (title, person, point) => `<article class="purchase-route-address"><span>${esc(title)}</span><strong>${esc(person?.name || point?.label || title)}</strong><p>${esc(point?.address || 'Address unavailable')}${point?.pinCode ? '<br>PIN ' + esc(point.pinCode) : ''}</p></article>`;
     const directionUrl = (from, to) => 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(from || '') + '&destination=' + encodeURIComponent(to || '') + '&travelmode=driving';
+    const directionEmbedUrl = (from, to) => 'https://www.google.com/maps?output=embed&f=d&source=s_d&saddr=' + encodeURIComponent(from || '') + '&daddr=' + encodeURIComponent(to || '');
     let routeData;
     let routeMap;
     let routeLayers;
 
     function initialiseMap() {
-        const element = document.getElementById('purchaseRouteMap');
+        const element = document.getElementById('purchaseRouteLeafletMap');
         if (!window.L) {
             element.innerHTML = '<div class="purchase-route-map-fallback"><strong>Map could not load</strong><span>Use Open Maps to view this route.</span></div>';
             return null;
         }
         if (!routeMap) {
             routeMap = window.L.map(element, { zoomControl: true, attributionControl: true }).setView([20.5937, 78.9629], 5);
-            window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+            window.L.tileLayer('https://{s}.basemaps.cartocdn.com/voyager/{z}/{x}/{y}{r}.png', {
+                subdomains: 'abcd', maxZoom: 20, attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
             }).addTo(routeMap);
             routeLayers = window.L.layerGroup().addTo(routeMap);
         }
@@ -53,6 +54,17 @@
     }
 
     function renderMap(route, definition) {
+        const leafletLayer = document.getElementById('purchaseRouteLeafletMap');
+        const googleMap = document.getElementById('purchaseRouteGoogleMap');
+        if (definition.from?.address && definition.to?.address) {
+            leafletLayer.hidden = true;
+            googleMap.hidden = false;
+            googleMap.src = directionEmbedUrl(definition.from.address, definition.to.address);
+            return;
+        }
+        googleMap.hidden = true;
+        googleMap.removeAttribute('src');
+        leafletLayer.hidden = false;
         const map = initialiseMap();
         if (!map) return;
         routeLayers.clearLayers();
@@ -97,7 +109,7 @@
         renderMap(routeInfo, route);
         document.getElementById('purchaseRouteMapNote').textContent = routeInfo.geometry?.length > 1
             ? 'Road route is calculated from the saved pickup and delivery addresses. Visible only to CIRVIO staff.'
-            : 'Route points are shown from saved addresses. Open Maps for turn-by-turn directions.';
+            : 'Directions are shown from saved pickup and delivery addresses. Open Maps for turn-by-turn navigation.';
     };
     async function load() {
         if (!token || !/^[a-f\d]{24}$/i.test(orderId)) { location.replace('index.html#purchases'); return; }

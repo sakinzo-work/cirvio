@@ -35,7 +35,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
 
-<body>
+<body class="my-listings-page">
     <div class="header-wrap">
         <header class="header" id="siteHeader">
             <a aria-label="CIRVIO home" class="logo" href="index.html#home">
@@ -113,7 +113,7 @@
                 <a class="profile-tab-link" href="messages.html">Messages</a>
                 <a class="profile-tab-link" href="profile.html">Profile</a>
             </div>
-            <div class="product-grid" id="listingsGrid"></div>
+            <div class="product-grid my-listings-grid" id="listingsGrid"></div>
             <div class="empty-state" id="listingsEmpty" style="display:none;">
                 <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6">
                     <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
@@ -161,7 +161,7 @@
             else if (l.type === 'rent') tag = '<div class="p-tag">For rent</div>';
             else if (disc) tag = `<div class="p-tag">${disc}% OFF</div>`;
             return `
-                <div class="p-card">
+                <article class="p-card my-listing-card">
                     <div class="p-thumb">${tag}<img src="${escapeHTML(l.img)}" alt="${escapeHTML(l.title)}" loading="lazy"></div>
                     <div class="p-body">
                         <div class="p-cat">${escapeHTML(l.cat || 'Study Material')}</div>
@@ -170,14 +170,14 @@
                             <span class="p-price">${l.type === 'rent' ? 'Rs ' + (l.price || 0) + ' / ' + (l.rentalTerm === 'semester' ? 'semester' : 'week') : (l.type === 'sell' ? 'Rs ' + (l.price || 0) : (l.type === 'donate' ? 'Donation' : 'Free'))}</span>
                             ${l.orig && ['sell', 'rent'].includes(l.type) ? `<span class="p-orig">Rs ${l.orig}</span>` : ''}
                         </div>
-                        <div class="p-meta"><span class="cond">${escapeHTML(l.cond || 'Not specified')}</span><span>${escapeHTML(l.loc || 'Pickup details unavailable')}</span></div>
-                        <div class="p-foot"><span>${escapeHTML(l.time || 'Just now')}</span><span>${STATUS_LABEL[l.status] || 'Live'}</span></div>
+                        <div class="p-meta"><span class="cond" title="${escapeHTML(l.cond || 'Not specified')}">${escapeHTML(l.cond || 'Not specified')}</span><span class="p-listing-location" title="${escapeHTML(l.loc || 'Pickup details unavailable')}">${escapeHTML(l.loc || 'Pickup details unavailable')}</span></div>
+                        <div class="p-foot"><span>${escapeHTML(l.time || 'Just now')}</span><span class="p-listing-status">${STATUS_LABEL[l.status] || 'Live'}</span></div>
                     </div>
                     <div class="p-card-actions">
                         ${l.status === 'draft' ? '<a href="sell.html" class="btn btn-ghost btn-sm">Edit</a>' : '<a href="status.html" class="btn btn-ghost btn-sm">Track Status</a>'}
                         <button type="button" class="btn btn-outline btn-sm rm-listing" data-id="${l.id}">Remove</button>
                     </div>
-                </div>`;
+                </article>`;
         }
 
         function renderListings() {

@@ -690,15 +690,13 @@ function renderDeliveryEstimate(quote, message = '') {
         return;
     }
     if (quote.quoteStatus === 'needs-courier-quote') {
-        target.innerHTML = '<strong>Courier quote pending</strong><span>Shipment: ' + Number(quote.shipmentWeightKg || 0).toFixed(2) + ' kg. Rs 30 handling is added after CIRVIO confirms the courier rate.</span>';
+        target.innerHTML = '<strong>Delivery quote pending</strong><span>We will show your total when the route is available.</span>';
         return;
     }
     const distance = Number(quote.routeDistanceKm || 0);
-    const route = quote.type === 'local'
-        ? 'Local delivery - ' + (distance ? distance.toFixed(1) + ' km route' : 'route calculated')
-        : 'Courier delivery - ' + (distance ? distance.toFixed(1) + ' km route - ' : '') + Number(quote.shipmentWeightKg || 0).toFixed(2) + ' kg';
+    const route = distance ? distance.toFixed(1) + ' km from seller to you' : 'Seller-to-you route calculated';
     const discount = Number(quote.deliveryDiscount || 0);
-    target.innerHTML = '<strong>' + route + '</strong><span>Delivery ' + rupees(Number(quote.baseFee || 0) + Number(quote.handlingFee || 0)) + (discount ? ' - discount ' + rupees(discount) : '') + ' = <b>' + rupees(quote.finalFee) + '</b></span><small>' + escapeHTML(quote.customerMessage || '') + '</small>';
+    target.innerHTML = '<strong>' + route + '</strong><span>Delivery ' + rupees(Number(quote.baseFee || 0) + Number(quote.handlingFee || 0)) + (discount ? ' - ' + rupees(discount) : '') + ' = <b>' + rupees(quote.finalFee) + '</b></span>';
 }
 function scheduleDeliveryQuote() { clearTimeout(cartDeliveryQuoteTimer); cartDeliveryQuoteTimer = setTimeout(requestDeliveryQuote, 320); }
 async function requestDeliveryQuote() {
@@ -726,21 +724,17 @@ function cartEnsureDrawer() {
     </div>
     <div class="cd-body" id="cdBody"></div>
     <div class="cd-foot" id="cdFoot">
-      <div class="cd-total-row"><span>Items subtotal</span><span id="cdSubtotal">Rs 0</span></div>
-      <div class="cd-total-row cd-delivery-total"><span>Delivery from seller</span><span id="cdDeliveryCost">Calculating…</span></div>
-      <div class="cd-total-row cd-grand-total"><span>Total payable</span><span id="cdGrandTotal">—</span></div>
+      <div class="cd-summary">
+        <div class="cd-total-row"><span>Items</span><span id="cdSubtotal">Rs 0</span></div>
+        <div class="cd-total-row cd-delivery-total"><span>Delivery</span><span id="cdDeliveryCost">Calculating...</span></div>
+        <div class="cd-total-row cd-grand-total"><span>Total</span><span id="cdGrandTotal">-</span></div>
+      </div>
       <section class="cd-delivery" aria-labelledby="cdDeliveryHeading">
-        <div class="cd-delivery-heading"><strong id="cdDeliveryHeading">Delivery details</strong><span>Seller to buyer route</span></div>
+        <div class="cd-delivery-heading"><strong id="cdDeliveryHeading">Deliver to</strong><span>Exact location</span></div>
         <div class="cd-saved-address" id="cdSavedAddress" aria-live="polite"></div>
-        <div class="cd-delivery-fields">
-          <label>Saved delivery PIN code<input id="cdDeliveryPinCode" readonly aria-readonly="true" placeholder="Set in Profile"></label>
-        </div>
-        <p class="cd-delivery-help">Checkout uses your saved address. CIRVIO calculates the road route from each seller's pickup address. Up to 15 km uses distance slabs; longer routes use packed-weight courier rates.</p>
         <div class="cd-delivery-estimate" id="cdDeliveryEstimate" aria-live="polite">Loading your saved delivery address...</div>
       </section>
-      <div class="cd-manual-note">Your order is reviewed by CIRVIO before dispatch begins.</div>
       <button class="btn btn-terracotta cd-place-btn" id="cdPlaceBtn" style="width:100%;justify-content:center;" disabled>Calculate delivery to continue</button>
-      <div class="cd-secure"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Final total is based on saved pickup and delivery locations</div>
     </div>
     <div class="cd-success" id="cdSuccess">
       <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.6 2.6L16 9.5"/></svg>
@@ -823,12 +817,10 @@ function renderCartDrawer() {
     renderCartCostSummary(null);
     const address = currentDeliveryInput();
     const saved = document.getElementById('cdSavedAddress');
-    const pin = document.getElementById('cdDeliveryPinCode');
-    if (pin) pin.value = address.pinCode;
     if (saved) {
         saved.innerHTML = address.address && /^\d{6}$/.test(address.pinCode)
-            ? `<strong>Delivering to saved address</strong><span>${escapeHTML(address.address)}</span><button type="button" class="cd-location-btn" data-choose-delivery-location>Choose exact delivery pin</button>`
-            : '<strong>Delivery address needed</strong><span>Choose your exact delivery point to continue.</span><button type="button" class="cd-location-btn" data-choose-delivery-location>Choose delivery location</button>';
+            ? `<span>${escapeHTML(address.address)}</span><button type="button" class="cd-location-btn" data-choose-delivery-location>Change</button>`
+            : '<span>Choose your exact delivery point to continue.</span><button type="button" class="cd-location-btn" data-choose-delivery-location>Choose location</button>';
         saved.querySelector('[data-choose-delivery-location]')?.addEventListener('click', chooseBuyerDeliveryLocation);
     }
     if (address.address && /^\d{6}$/.test(address.pinCode) && address.hasExactPoint) scheduleDeliveryQuote();

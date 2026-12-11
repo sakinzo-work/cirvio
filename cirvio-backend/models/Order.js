@@ -14,7 +14,10 @@ const orderItemSchema = new mongoose.Schema(
         shippingWeightKg: { type: Number, default: 0.5, min: 0.05 },
         sourcePinCode: { type: String, default: '' },
         // Private pickup snapshot, used only for route calculation and staff operations.
-        sourcePickupAddress: { type: String, default: '' }
+        sourcePickupAddress: { type: String, default: '' },
+        // Exact seller pin snapshot. It is never returned to a buyer.
+        sourcePickupLatitude: { type: Number, default: null },
+        sourcePickupLongitude: { type: Number, default: null }
     },
     { _id: false }
 );

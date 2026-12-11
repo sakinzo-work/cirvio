@@ -317,6 +317,7 @@
                             <div class="field-group">
                                 <label for="itemLoc">Seller pickup address</label>
                                 <textarea id="itemLoc" placeholder="Full pickup address, building, area and landmark" required></textarea>
+                                <div class="pickup-map-action"><button type="button" class="btn btn-outline btn-sm" id="choosePickupLocation">Choose exact pickup on map</button><span id="pickupLocationStatus">Use phone GPS or drop a pin for the exact pickup point.</span></div>
                                 <div class="hint">Only CIRVIO staff sees this address for pickup and delivery.</div><div class="field-error">Enter the full pickup address.</div>
                             </div>
                             <div class="field-group">
@@ -462,6 +463,7 @@
         let photos = []; // array of dataURLs
         let photoFiles = [];
         let photoMeta = [];
+        let pickupCoordinates = null;
         const PLACEHOLDER_IMG = window.CIRVIO_PLACEHOLDER_IMAGE;
 
         function getSellerName() {
@@ -700,9 +702,28 @@
             document.getElementById(id).addEventListener('change', updatePreview);
         });
         const savedDeliveryAddress = CirvioStore.getProfile()?.deliveryAddress || {};
-        const savedPickupAddress = [savedDeliveryAddress.line1, savedDeliveryAddress.line2, savedDeliveryAddress.landmark, savedDeliveryAddress.city, savedDeliveryAddress.state].filter(Boolean).join(', ');
+        const savedPickupAddress = [savedDeliveryAddress.buildingName, savedDeliveryAddress.line1, savedDeliveryAddress.line2, savedDeliveryAddress.landmark, savedDeliveryAddress.city, savedDeliveryAddress.state].filter(Boolean).join(', ');
         if (savedPickupAddress) document.getElementById('itemLoc').value = savedPickupAddress;
         if (/^\d{6}$/.test(String(savedDeliveryAddress.pinCode || ''))) document.getElementById('itemPickupPinCode').value = savedDeliveryAddress.pinCode;
+        const hasSavedCoordinates = value => value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value));
+        if (hasSavedCoordinates(savedDeliveryAddress.latitude) && hasSavedCoordinates(savedDeliveryAddress.longitude)) pickupCoordinates = { pickupLatitude: Number(savedDeliveryAddress.latitude), pickupLongitude: Number(savedDeliveryAddress.longitude) };
+        document.getElementById('choosePickupLocation').addEventListener('click', async () => {
+            if (!window.CirvioLocationPicker) { showToast('Map picker is loading. Please try again.'); return; }
+            try {
+                const selected = await CirvioLocationPicker.open({ title: 'Choose seller pickup location', initialAddress: savedDeliveryAddress });
+                if (!selected) return;
+                const address = selected.address || {};
+                const text = [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ');
+                if (text) document.getElementById('itemLoc').value = text;
+                if (/^\d{6}$/.test(String(address.pinCode || ''))) document.getElementById('itemPickupPinCode').value = address.pinCode;
+                if (hasSavedCoordinates(address.latitude) && hasSavedCoordinates(address.longitude)) {
+                    pickupCoordinates = { pickupLatitude: Number(address.latitude), pickupLongitude: Number(address.longitude) };
+                }
+                document.getElementById('itemLoc').closest('.field-group').classList.remove('invalid');
+                document.getElementById('pickupLocationStatus').textContent = 'Exact pickup pin selected. Review the address and PIN code.';
+                updatePreview();
+            } catch (error) { showToast(error.message || 'Could not choose pickup location'); }
+        });
         updatePreview();
 
         /* ---------- validation + submit ---------- */
@@ -730,6 +751,7 @@
                 desc: document.getElementById('itemDesc').value.trim(),
                 loc: document.getElementById('itemLoc').value.trim(),
                 pickupPinCode: document.getElementById('itemPickupPinCode').value.trim(),
+                ...pickupCoordinates,
                 shippingWeightKg: Number(document.getElementById('itemShippingWeight').value) || 0,
                 college: document.getElementById('itemCollege').value.trim(),
                 type: listingType,
@@ -815,6 +837,7 @@
                 desc: document.getElementById('itemDesc').value.trim(),
                 loc: document.getElementById('itemLoc').value.trim(),
                 pickupPinCode: document.getElementById('itemPickupPinCode').value.trim(),
+                ...pickupCoordinates,
                 shippingWeightKg: Number(document.getElementById('itemShippingWeight').value) || 0,
                 college: document.getElementById('itemCollege').value.trim(),
                 type: listingType,
@@ -851,6 +874,8 @@
                 location: listing.loc,
                 pickupAddress: listing.loc,
                 pickupPinCode: listing.pickupPinCode,
+                pickupLatitude: listing.pickupLatitude,
+                pickupLongitude: listing.pickupLongitude,
                 shippingWeightKg: listing.shippingWeightKg,
                 college: listing.college,
                 images: photos
@@ -877,6 +902,11 @@
             ok = validateField('itemDesc', document.getElementById('itemDesc').value.trim().length > 0) && ok;
             ok = validateField('itemLoc', document.getElementById('itemLoc').value.trim().length > 0) && ok;
             ok = validateField('itemPickupPinCode', /^\d{6}$/.test(document.getElementById('itemPickupPinCode').value.trim())) && ok;
+            if (!pickupCoordinates || !hasSavedCoordinates(pickupCoordinates.pickupLatitude) || !hasSavedCoordinates(pickupCoordinates.pickupLongitude)) {
+                ok = false;
+                document.getElementById('itemLoc').closest('.field-group').classList.add('invalid');
+                document.getElementById('pickupLocationStatus').textContent = 'Choose the exact pickup pin on the map before publishing.';
+            }
             const shippingWeightKg = Number(document.getElementById('itemShippingWeight').value);
             ok = validateField('itemShippingWeight', shippingWeightKg >= 0.05 && shippingWeightKg <= 50) && ok;
             const originalPrice = Number(document.getElementById('itemOrig').value);

@@ -515,6 +515,65 @@ function startListingNotificationPoll() {
    no extra per-page wiring required.
 ============================================================ */
 
+/* Exact map pin picker used for seller pickup and buyer delivery locations. */
+let cirvioLeafletPromise;
+function loadMapPickerLibrary() {
+    if (window.L) return Promise.resolve(window.L);
+    if (cirvioLeafletPromise) return cirvioLeafletPromise;
+    cirvioLeafletPromise = new Promise((resolve, reject) => {
+        const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(css);
+        const script = document.createElement('script'); script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        script.onload = () => window.L ? resolve(window.L) : reject(new Error('Map could not load'));
+        script.onerror = () => reject(new Error('Map could not load. Check your connection and try again.'));
+        document.head.appendChild(script);
+    });
+    return cirvioLeafletPromise;
+}
+function usableCoordinate(value, min, max) { return value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max; }
+function locationText(address = {}) { return [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state, address.pinCode].filter(Boolean).join(', '); }
+window.CirvioLocationPicker = {
+    async open({ title = 'Choose exact location', initialAddress = {} } = {}) {
+        if (!window.CirvioAPI?.lookupDeliveryLocation) throw new Error('Please sign in to choose a location');
+        const L = await loadMapPickerLibrary();
+        return new Promise((resolve) => {
+            const overlay = document.createElement('div');
+            overlay.className = 'location-picker-overlay';
+            overlay.innerHTML = `<section class="location-picker" role="dialog" aria-modal="true" aria-label="${escapeHTML(title)}"><header><div><strong>${escapeHTML(title)}</strong><span>Tap the map to move the pin, or use your phone GPS.</span></div><button type="button" class="btn-icon" data-location-close aria-label="Close">×</button></header><div class="location-picker-map" data-location-map></div><div class="location-picker-address" data-location-address>Move the pin to load the address.</div><footer><button type="button" class="btn btn-outline" data-location-gps>Use phone GPS</button><button type="button" class="btn btn-terracotta" data-location-save disabled>Use this location</button></footer></section>`;
+            document.body.appendChild(overlay);
+            const mapElement = overlay.querySelector('[data-location-map]'); const status = overlay.querySelector('[data-location-address]'); const save = overlay.querySelector('[data-location-save]');
+            const initialLat = usableCoordinate(initialAddress.latitude, -90, 90) ? Number(initialAddress.latitude) : 19.076;
+            const initialLon = usableCoordinate(initialAddress.longitude, -180, 180) ? Number(initialAddress.longitude) : 72.8777;
+            const map = L.map(mapElement, { zoomControl: true }).setView([initialLat, initialLon], usableCoordinate(initialAddress.latitude, -90, 90) ? 16 : 11);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+            const marker = L.marker([initialLat, initialLon], { draggable: true }).addTo(map);
+            let selected = null; let lookupRevision = 0;
+            const close = (value = null) => { map.remove(); overlay.remove(); resolve(value); };
+            const lookup = async (lat, lon) => {
+                const revision = ++lookupRevision; save.disabled = true; status.textContent = 'Finding the address for this pin…';
+                try {
+                    const result = await CirvioAPI.lookupDeliveryLocation(lat, lon); if (revision !== lookupRevision) return;
+                    selected = result.deliveryAddress || { latitude: lat, longitude: lon }; selected.latitude = Number(selected.latitude ?? lat); selected.longitude = Number(selected.longitude ?? lon);
+                    const text = locationText(selected);
+                    status.innerHTML = `<strong>${text ? escapeHTML(text) : 'Exact pin selected'}</strong><span>Review the address before saving. This pin is used for delivery distance.</span>`; save.disabled = false;
+                } catch (error) { if (revision !== lookupRevision) return; selected = null; status.textContent = error.status === 401 ? 'Sign in again to save an exact location.' : (error.message || 'Could not find this address. Move the pin and try again.'); }
+            };
+            const movePin = (lat, lon) => { marker.setLatLng([lat, lon]); map.panTo([lat, lon]); lookup(lat, lon); };
+            map.on('click', event => movePin(event.latlng.lat, event.latlng.lng));
+            marker.on('dragend', event => { const point = event.target.getLatLng(); lookup(point.lat, point.lng); });
+            overlay.querySelector('[data-location-close]').addEventListener('click', () => close());
+            overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
+            save.addEventListener('click', () => selected && close({ address: selected }));
+            overlay.querySelector('[data-location-gps]').addEventListener('click', () => {
+                if (!navigator.geolocation) { status.textContent = 'Phone GPS is not available in this browser. Tap the map to choose your pin.'; return; }
+                status.textContent = 'Getting your exact phone GPS location…';
+                navigator.geolocation.getCurrentPosition(position => movePin(position.coords.latitude, position.coords.longitude), () => { status.textContent = 'Could not access phone GPS. Allow location permission or tap the map.'; }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+            });
+            setTimeout(() => map.invalidateSize(), 0);
+            if (usableCoordinate(initialAddress.latitude, -90, 90) && usableCoordinate(initialAddress.longitude, -180, 180)) lookup(initialLat, initialLon);
+        });
+    }
+};
+
 /* ---------- badge sync (header + mobile panel) ---------- */
 function refreshCartBadge() {
     const count = CirvioStore.getCart().reduce((sum, it) => sum + it.qty, 0);
@@ -551,6 +610,14 @@ function cartAdd(product) {
         renderCartDrawer();
     }
     showToast(`Added "${product.title || 'Item'}" to cart`);
+    cartOpen();
+    const savedAddress = CirvioStore.getProfile()?.deliveryAddress || {};
+    const needsExactDeliveryPoint = !usableCoordinate(savedAddress.latitude, -90, 90) || !usableCoordinate(savedAddress.longitude, -180, 180);
+    if (needsExactDeliveryPoint && localStorage.getItem('cirvio_token')) {
+        setTimeout(() => {
+            if (document.getElementById('cartDrawerOverlay')?.classList.contains('open') && !document.querySelector('.location-picker-overlay')) chooseBuyerDeliveryLocation();
+        }, 220);
+    }
 }
 
 function cartRemove(id) {
@@ -581,7 +648,8 @@ function currentDeliveryInput() {
     const address = CirvioStore.getProfile()?.deliveryAddress || {};
     return {
         address: [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ').trim(),
-        pinCode: String(address.pinCode || '').trim()
+        pinCode: String(address.pinCode || '').trim(),
+        hasExactPoint: usableCoordinate(address.latitude, -90, 90) && usableCoordinate(address.longitude, -180, 180)
     };
 }
 function hasCalculatedDelivery(quote) {
@@ -635,7 +703,7 @@ function renderDeliveryEstimate(quote, message = '') {
 function scheduleDeliveryQuote() { clearTimeout(cartDeliveryQuoteTimer); cartDeliveryQuoteTimer = setTimeout(requestDeliveryQuote, 320); }
 async function requestDeliveryQuote() {
     const items = CirvioStore.getCart(); const delivery = currentDeliveryInput();
-    if (!items.length || delivery.address.length < 8 || !/^\d{6}$/.test(delivery.pinCode)) { cartDeliveryQuoteState = null; cartDeliveryQuoteError = null; renderDeliveryEstimate(null, 'Enter your complete address and 6-digit PIN code to see the delivery charge.'); return; }
+    if (!items.length || delivery.address.length < 8 || !/^\d{6}$/.test(delivery.pinCode) || !delivery.hasExactPoint) { cartDeliveryQuoteState = null; cartDeliveryQuoteError = null; renderDeliveryEstimate(null, 'Choose your exact delivery pin, then save your complete address and 6-digit PIN code to see the delivery charge.'); return; }
     if (!window.CirvioAPI?.deliveryQuote) { cartDeliveryQuoteError = null; renderDeliveryEstimate(null, 'Sign in to calculate delivery.'); return; }
     const revision = ++cartDeliveryQuoteRevision;
     cartDeliveryQuoteError = null;
@@ -670,7 +738,7 @@ function cartEnsureDrawer() {
         <p class="cd-delivery-help">Checkout uses your saved address. CIRVIO calculates the road route from each seller's pickup address. Up to 15 km uses distance slabs; longer routes use packed-weight courier rates.</p>
         <div class="cd-delivery-estimate" id="cdDeliveryEstimate" aria-live="polite">Loading your saved delivery address...</div>
       </section>
-      <div class="cd-manual-note">Payment is confirmed by CIRVIO after the order is placed. Dispatch starts after confirmation.</div>
+      <div class="cd-manual-note">Your order is reviewed by CIRVIO before dispatch begins.</div>
       <button class="btn btn-terracotta cd-place-btn" id="cdPlaceBtn" style="width:100%;justify-content:center;" disabled>Calculate delivery to continue</button>
       <div class="cd-secure"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Final total is based on saved pickup and delivery locations</div>
     </div>
@@ -757,11 +825,34 @@ function renderCartDrawer() {
     const saved = document.getElementById('cdSavedAddress');
     const pin = document.getElementById('cdDeliveryPinCode');
     if (pin) pin.value = address.pinCode;
-    if (saved) saved.innerHTML = address.address && /^\d{6}$/.test(address.pinCode)
-        ? `<strong>Delivering to saved address</strong><span>${escapeHTML(address.address)}</span><a href="profile.html#settings">Change address</a>`
-        : '<strong>Delivery address needed</strong><span>Set your complete address and PIN code in Profile before checkout.</span><a href="profile.html#settings">Set delivery address</a>';
-    if (address.address && /^\d{6}$/.test(address.pinCode)) scheduleDeliveryQuote();
-    else renderDeliveryEstimate(null, 'Set your saved delivery address and PIN code in Profile to see delivery charges.');
+    if (saved) {
+        saved.innerHTML = address.address && /^\d{6}$/.test(address.pinCode)
+            ? `<strong>Delivering to saved address</strong><span>${escapeHTML(address.address)}</span><button type="button" class="cd-location-btn" data-choose-delivery-location>Choose exact delivery pin</button>`
+            : '<strong>Delivery address needed</strong><span>Choose your exact delivery point to continue.</span><button type="button" class="cd-location-btn" data-choose-delivery-location>Choose delivery location</button>';
+        saved.querySelector('[data-choose-delivery-location]')?.addEventListener('click', chooseBuyerDeliveryLocation);
+    }
+    if (address.address && /^\d{6}$/.test(address.pinCode) && address.hasExactPoint) scheduleDeliveryQuote();
+    else renderDeliveryEstimate(null, 'Choose your exact delivery pin, then save your complete address and PIN code to see delivery charges.');
+}
+
+async function chooseBuyerDeliveryLocation() {
+    if (!window.CirvioLocationPicker) { showToast('Map picker is loading. Please try again.'); return; }
+    try {
+        const profile = CirvioStore.getProfile() || {};
+        const picked = await CirvioLocationPicker.open({ title: 'Choose delivery location', initialAddress: profile.deliveryAddress || {} });
+        if (!picked?.address) return;
+        const deliveryAddress = { ...(profile.deliveryAddress || {}), ...picked.address };
+        if (String(deliveryAddress.line1 || '').trim().length < 5 || !deliveryAddress.city || !deliveryAddress.state || !/^\d{6}$/.test(String(deliveryAddress.pinCode || ''))) {
+            showToast('Review the address and PIN code in Profile before checkout.');
+            location.href = 'profile.html#settings';
+            return;
+        }
+        const data = await CirvioAPI.updateProfile({ deliveryAddress });
+        CirvioStore.setProfile(data.user || { ...profile, deliveryAddress });
+        cartDeliveryQuoteState = null; cartDeliveryQuoteError = null;
+        renderCartDrawer();
+        showToast('Exact delivery location saved');
+    } catch (error) { showToast(error.message || 'Could not save delivery location'); }
 }
 
 function cartOpen() {
@@ -790,7 +881,7 @@ async function cartPlaceOrder() {
     if (button) { button.disabled = true; button.textContent = 'Placing order...'; }
     try {
         const delivery = currentDeliveryInput();
-        if (!delivery.address || !/^\d{6}$/.test(delivery.pinCode)) throw new Error('Set your saved delivery address and PIN code in Profile before checkout.');
+        if (!delivery.address || !/^\d{6}$/.test(delivery.pinCode) || !delivery.hasExactPoint) throw new Error('Choose your exact delivery pin, then save your complete address and PIN code before checkout.');
         if (!hasCalculatedDelivery(cartDeliveryQuoteState?.delivery)) {
             await requestDeliveryQuote();
             if (!hasCalculatedDelivery(cartDeliveryQuoteState?.delivery)) {
@@ -815,7 +906,7 @@ async function cartPlaceOrder() {
     const payable = Number.isFinite(order.grandTotal) ? rupees(order.grandTotal) : 'courier quote pending';
     const deliveryText = Number.isFinite(orderDelivery.finalFee) ? 'Delivery ' + rupees(orderDelivery.finalFee) : 'Courier rate pending';
     document.getElementById('cdSuccessMsg').textContent =
-        `${count} item${count > 1 ? 's' : ''}: items ${rupees(total)} + ${deliveryText} = ${payable}. Payment is pending manual confirmation; CIRVIO admin will update dispatch status.`;
+        `${count} item${count > 1 ? 's' : ''}: items ${rupees(total)} + ${deliveryText} = ${payable}. CIRVIO will update dispatch status after order review.`;
     const deliveryOtp = checkoutResult?.order?.deliveryOtp?.code || '';
     const otpPanel = document.getElementById('cdOrderOtp');
     otpPanel.hidden = !deliveryOtp;

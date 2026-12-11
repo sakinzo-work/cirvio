@@ -3,6 +3,11 @@ const geocodeCache = new Map();
 
 function tidy(value) { return String(value || '').trim().replace(/\s+/g, ' '); }
 function validCoordinate(value) { return value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)); }
+function exactPoint(latitude, longitude) {
+    if (!validCoordinate(latitude) || !validCoordinate(longitude)) return null;
+    const lat = Number(latitude); const lon = Number(longitude);
+    return lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 ? { lat, lon } : null;
+}
 function createDeliveryError(message, status = 400) {
     const error = new Error(message); error.status = status; return error;
 }
@@ -38,14 +43,14 @@ async function geocodeAddress(address, pinCode) {
     return point;
 }
 
-async function routeDetails({ originAddress, originPinCode, destinationAddress, destinationPinCode }) {
+async function routeDetails({ originAddress, originPinCode, destinationAddress, destinationPinCode, originLatitude, originLongitude, destinationLatitude, destinationLongitude }) {
     const testDistance = Number(process.env.CIRVIO_TEST_ROUTE_DISTANCE_KM);
     if (process.env.NODE_ENV === 'test' && Number.isFinite(testDistance) && testDistance > 0) {
         return { distanceKm: Math.round(testDistance * 100) / 100, origin: null, destination: null, geometry: [] };
     }
     const [origin, destination] = await Promise.all([
-        geocodeAddress(originAddress, originPinCode),
-        geocodeAddress(destinationAddress, destinationPinCode)
+        exactPoint(originLatitude, originLongitude) || geocodeAddress(originAddress, originPinCode),
+        exactPoint(destinationLatitude, destinationLongitude) || geocodeAddress(destinationAddress, destinationPinCode)
     ]);
     const endpoint = String(process.env.DELIVERY_ROUTER_URL || 'https://router.project-osrm.org/route/v1/driving').replace(/\/$/, '');
     const route = await requestJson(`${endpoint}/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=full&geometries=geojson&alternatives=false&steps=false`);

@@ -9,7 +9,7 @@ const User = require('../cirvio-backend/models/User');
 const push = require('../cirvio-backend/services/message-notifications');
 const lifecycle = require('../cirvio-backend/services/listing-notifications');
 const id = n => n.toString(16).padStart(24, '0');
-const address = { line1: '1 Test Road', city: 'Test City', state: 'Maharashtra', pinCode: '400001' };
+const address = { line1: '1 Test Road', city: 'Test City', state: 'Maharashtra', pinCode: '400001', latitude: 19.076, longitude: 72.8777 };
 const users = [
     { _id: id(1), role: 'admin', status: 'active', name: 'Staff', deliveryAddress: address },
     { _id: id(2), role: 'user', status: 'active', name: 'Seller', deliveryAddress: address },
@@ -183,6 +183,7 @@ app.use((error, request, response, next) => response.status(500).json({ message:
         assert.equal(orders.length, 1);
         const buyerCheckout = results.find(result => result.http === 201).order;
         assert.equal(buyerCheckout.delivery.segments, undefined); assert.equal(buyerCheckout.items[0].sourcePickupAddress, undefined);
+        assert.equal(buyerCheckout.items[0].sourcePickupLatitude, undefined); assert.equal(buyerCheckout.items[0].sourcePickupLongitude, undefined);
         assert.equal(alerts.filter(alert => alert.status === 'buyer-selected').length, 1);
         assert.equal(String(products.get(failed).selectedBuyer), String(orders[0].buyer));
         assert.equal((await approve(failed)).http, 409);

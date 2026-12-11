@@ -36,6 +36,13 @@ function validateShippingWeight(value, { defaultWeight = true } = {}) {
     if (!Number.isFinite(weight) || weight < 0.05 || weight > 50) throw new Error('Packed weight must be between 0.05 kg and 50 kg');
     return weight;
 }
+function pickupCoordinates(latitude, longitude) {
+    const number = (value, min, max) => value === null || value === undefined || String(value).trim() === '' ? null : (Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max ? Number(value) : null);
+    const lat = number(latitude, -90, 90);
+    const lon = number(longitude, -180, 180);
+    if ((lat === null) !== (lon === null)) throw new Error('Choose a complete pickup location on the map');
+    return { pickupLatitude: lat, pickupLongitude: lon };
+}
 
 function validateListingPricing({ type, category, price, originalPrice, rentalTerm }, { requireOriginal = true } = {}) {
     const listingType = normalizeListingType(type);
@@ -91,7 +98,7 @@ function publicProduct(product) {
                 : 0
         }
         : obj.seller;
-    const { location, pickupAddress, pickupPinCode, deliveryCity, shippingWeightKg, selectedBuyer, selectedOrder, buyerSelectedAt, ...safeProduct } = obj;
+    const { location, pickupAddress, pickupPinCode, pickupLatitude, pickupLongitude, deliveryCity, shippingWeightKg, selectedBuyer, selectedOrder, buyerSelectedAt, ...safeProduct } = obj;
     return { ...safeProduct, classificationSummary: describeClassification(obj.classification), location: '', seller };
 }
 
@@ -195,7 +202,7 @@ router.get('/:id', async (req, res) => {
 // POST /api/products — create a new listing (goes to "pending" for admin review)
 router.post('/', protect, async (req, res) => {
     try {
-        const { title, category, condition, type, price, originalPrice, rentalTerm, description, location, pickupAddress, pickupPinCode, shippingWeightKg, college, images } = req.body;
+        const { title, category, condition, type, price, originalPrice, rentalTerm, description, location, pickupAddress, pickupPinCode, pickupLatitude, pickupLongitude, shippingWeightKg, college, images } = req.body;
         const privatePickupAddress = String(pickupAddress || location || '').trim();
         const privatePickupPinCode = String(pickupPinCode || '').trim();
         const listingImages = normalizeImages(images);
@@ -203,6 +210,12 @@ router.post('/', protect, async (req, res) => {
             return res.status(400).json({ message: 'title, category, condition and pickup address are required' });
         }
         if (!/^\d{6}$/.test(privatePickupPinCode)) return res.status(400).json({ message: 'Enter a valid 6-digit seller pickup PIN code' });
+        let exactPickup;
+        try { exactPickup = pickupCoordinates(pickupLatitude, pickupLongitude); }
+        catch (err) { return res.status(400).json({ message: err.message }); }
+        if (exactPickup.pickupLatitude === null || exactPickup.pickupLongitude === null) {
+            return res.status(400).json({ message: 'Choose the exact seller pickup pin on the map before publishing' });
+        }
         let classification;
         try { classification = normalizeClassification(category, req.body.classification); }
         catch (err) { return res.status(400).json({ message: err.message }); }
@@ -227,6 +240,7 @@ router.post('/', protect, async (req, res) => {
             location: privatePickupAddress,
             pickupAddress: privatePickupAddress,
             pickupPinCode: privatePickupPinCode,
+            ...exactPickup,
             shippingWeightKg: packedWeight,
             college: String(college || '').trim(),
             images: listingImages,
@@ -254,7 +268,7 @@ router.put('/:id', protect, async (req, res, next) => {
             try { product.classification = normalizeClassification(req.body.category || product.category, req.body.classification); }
             catch (err) { return res.status(400).json({ message: err.message }); }
         }
-        const editable = ['title', 'category', 'condition', 'type', 'price', 'originalPrice', 'rentalTerm', 'description', 'location', 'pickupAddress', 'pickupPinCode', 'shippingWeightKg', 'college', 'images'];
+        const editable = ['title', 'category', 'condition', 'type', 'price', 'originalPrice', 'rentalTerm', 'description', 'location', 'pickupAddress', 'pickupPinCode', 'pickupLatitude', 'pickupLongitude', 'shippingWeightKg', 'college', 'images'];
         const changes = {};
         editable.forEach((f) => {
             if (req.body[f] !== undefined) changes[f] = f === 'images' ? normalizeImages(req.body[f]) : req.body[f];
@@ -268,6 +282,10 @@ router.put('/:id', protect, async (req, res, next) => {
         if (changes.pickupPinCode !== undefined) {
             changes.pickupPinCode = String(changes.pickupPinCode).trim();
             if (!/^\d{6}$/.test(changes.pickupPinCode)) return res.status(400).json({ message: 'Enter a valid 6-digit seller pickup PIN code' });
+        }
+        if (changes.pickupLatitude !== undefined || changes.pickupLongitude !== undefined) {
+            try { Object.assign(changes, pickupCoordinates(changes.pickupLatitude ?? product.pickupLatitude, changes.pickupLongitude ?? product.pickupLongitude)); }
+            catch (err) { return res.status(400).json({ message: err.message }); }
         }
         if (req.body.classification !== undefined || changes.category !== undefined) changes.classification = product.classification;
         const nextImages = changes.images ?? product.images ?? [];

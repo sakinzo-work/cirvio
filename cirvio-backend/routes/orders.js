@@ -27,18 +27,19 @@ function requestedDelivery(body = {}) {
 function savedDeliveryAddress(user = {}) {
     const address = user.deliveryAddress || {};
     const line = [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ');
-    return { address: line, pinCode: String(address.pinCode || '').trim() };
+    return { address: line, pinCode: String(address.pinCode || '').trim(), latitude: address.latitude, longitude: address.longitude };
 }
 function hasSavedDeliveryAddress(user = {}) {
     const delivery = savedDeliveryAddress(user);
-    return delivery.address.length >= 8 && /^\d{6}$/.test(delivery.pinCode);
+    const hasExactPoint = [delivery.latitude, delivery.longitude].every(value => value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)));
+    return delivery.address.length >= 8 && /^\d{6}$/.test(delivery.pinCode) && hasExactPoint;
 }
 async function priceQuote(orderItems, delivery) {
     if (!delivery.address || delivery.address.length < 8) throw Object.assign(new Error('Enter a complete delivery address with area and landmark'), { status: 400 });
     const shipments = new Map();
     orderItems.forEach(item => {
         const key = String(item.seller);
-        const current = shipments.get(key) || { seller: item.seller, pickupAddress: item.sourcePickupAddress, pickupPinCode: item.sourcePinCode, shipmentWeightKg: 0 };
+        const current = shipments.get(key) || { seller: item.seller, pickupAddress: item.sourcePickupAddress, pickupPinCode: item.sourcePinCode, pickupLatitude: item.sourcePickupLatitude, pickupLongitude: item.sourcePickupLongitude, shipmentWeightKg: 0 };
         current.shipmentWeightKg += positiveWeight(item.shippingWeightKg) * Number(item.qty || 1);
         shipments.set(key, current);
     });
@@ -47,7 +48,9 @@ async function priceQuote(orderItems, delivery) {
         if (!/^\d{6}$/.test(shipment.pickupPinCode || '')) throw Object.assign(new Error('This listing needs a seller pickup PIN code before it can be ordered'), { status: 400 });
         const distanceKm = await routeDistanceKm({
             originAddress: shipment.pickupAddress, originPinCode: shipment.pickupPinCode,
-            destinationAddress: delivery.address, destinationPinCode: delivery.pinCode
+            destinationAddress: delivery.address, destinationPinCode: delivery.pinCode,
+            originLatitude: shipment.pickupLatitude, originLongitude: shipment.pickupLongitude,
+            destinationLatitude: delivery.latitude, destinationLongitude: delivery.longitude
         });
         return { seller: shipment.seller, shipmentWeightKg: shipment.shipmentWeightKg, distanceKm };
     }));
@@ -84,7 +87,9 @@ async function collectOrderItems(items, buyerId) {
             img: product.images && product.images[0] ? product.images[0] : '',
             shippingWeightKg: positiveWeight(product.shippingWeightKg),
             sourcePinCode: pinForProduct(product),
-            sourcePickupAddress: pickupAddressForProduct(product)
+            sourcePickupAddress: pickupAddressForProduct(product),
+            sourcePickupLatitude: product.pickupLatitude,
+            sourcePickupLongitude: product.pickupLongitude
         });
     }
     return orderItems;
@@ -134,7 +139,7 @@ function safeBuyerOrder(order) {
     // A buyer can see their own delivery PIN but never seller pickup details or per-seller routes.
     delete delivery.originPinCodes;
     delete delivery.segments;
-    const safeItems = (items || []).map(({ sourcePinCode, sourcePickupAddress, ...item }) => item);
+    const safeItems = (items || []).map(({ sourcePinCode, sourcePickupAddress, sourcePickupLatitude, sourcePickupLongitude, ...item }) => item);
     return { ...safe, items: safeItems, delivery, pickupOtp: otpState(obj, 'pickup'), deliveryOtp: otpState(obj, 'delivery', { revealCode: true }) };
 }
 
@@ -142,7 +147,7 @@ function safeBuyerOrder(order) {
 router.post('/quote', protect, async (req, res, next) => {
     try {
         const orderItems = await collectOrderItems(req.body.items, req.user._id);
-        if (!hasSavedDeliveryAddress(req.user)) throw Object.assign(new Error('Set your saved delivery address and PIN code in Profile before calculating delivery'), { status: 400 });
+        if (!hasSavedDeliveryAddress(req.user)) throw Object.assign(new Error('Choose your exact delivery pin, then save your complete address and PIN code before calculating delivery'), { status: 400 });
         const delivery = savedDeliveryAddress(req.user);
         const quote = await priceQuote(orderItems, delivery);
         const subtotal = orderItems.reduce((total, item) => total + item.price * item.qty, 0);
@@ -166,7 +171,7 @@ router.post('/', protect, async (req, res) => {
     }
     try {
         const orderItems = await collectOrderItems(req.body.items, req.user._id);
-        if (!hasSavedDeliveryAddress(req.user)) return res.status(400).json({ message: 'Set your saved delivery address and PIN code in Profile before placing an order' });
+        if (!hasSavedDeliveryAddress(req.user)) return res.status(400).json({ message: 'Choose your exact delivery pin, then save your complete address and PIN code before placing an order' });
         const deliveryInput = savedDeliveryAddress(req.user);
         const delivery = await priceQuote(orderItems, deliveryInput);
         const totalAmount = orderItems.reduce((total, item) => total + item.price * item.qty, 0);

@@ -573,20 +573,54 @@ function cartSetQty(id, qty) {
 
 /* ---------- drawer markup (built once, lazily) ---------- */
 let cartDeliveryQuoteState = null;
+let cartDeliveryQuoteError = null;
 let cartDeliveryQuoteTimer;
 let cartDeliveryQuoteRevision = 0;
 function rupees(value) { return 'Rs ' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
 function currentDeliveryInput() {
     const address = CirvioStore.getProfile()?.deliveryAddress || {};
     return {
-        address: [address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ').trim(),
+        address: [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ').trim(),
         pinCode: String(address.pinCode || '').trim()
     };
+}
+function hasCalculatedDelivery(quote) {
+    return quote?.quoteStatus === 'calculated' && Number.isFinite(Number(quote.finalFee));
+}
+function renderCartCostSummary(quote) {
+    const deliveryCost = document.getElementById('cdDeliveryCost');
+    const grandTotal = document.getElementById('cdGrandTotal');
+    const button = document.getElementById('cdPlaceBtn');
+    if (!deliveryCost || !grandTotal) return;
+    const subtotal = cartTotal();
+    const canPlaceOrder = hasCalculatedDelivery(quote);
+    if (canPlaceOrder) {
+        const delivery = Number(quote.finalFee);
+        deliveryCost.textContent = delivery === 0 ? 'FREE' : rupees(delivery);
+        grandTotal.textContent = rupees(subtotal + delivery);
+    } else if (quote?.quoteStatus === 'needs-courier-quote') {
+        deliveryCost.textContent = 'Courier quote required';
+        grandTotal.textContent = 'Shown after quote';
+    } else {
+        deliveryCost.textContent = 'Calculating…';
+        grandTotal.textContent = '—';
+    }
+    if (button && !cartOrderPending) {
+        button.disabled = !canPlaceOrder;
+        button.textContent = canPlaceOrder ? `Place Order · ${rupees(subtotal + Number(quote.finalFee))}` : 'Calculate delivery to continue';
+    }
 }
 function renderDeliveryEstimate(quote, message = '') {
     const target = document.getElementById('cdDeliveryEstimate');
     if (!target) return;
-    if (!quote) { target.textContent = message || 'Enter your full address and 6-digit PIN code to see the delivery charge.'; return; }
+    renderCartCostSummary(quote);
+    if (!quote) {
+        if (cartDeliveryQuoteError?.status === 401) {
+            const next = encodeURIComponent(location.pathname.split('/').pop() + location.search + location.hash);
+            target.innerHTML = `<strong>Sign in again to continue</strong><span>Your saved sign-in is no longer valid. Your cart is safe.</span><a href="login.html?next=${next}">Sign in again</a>`;
+        } else target.textContent = message || 'Enter your full address and 6-digit PIN code to see the delivery charge.';
+        return;
+    }
     if (quote.quoteStatus === 'needs-courier-quote') {
         target.innerHTML = '<strong>Courier quote pending</strong><span>Shipment: ' + Number(quote.shipmentWeightKg || 0).toFixed(2) + ' kg. Rs 30 handling is added after CIRVIO confirms the courier rate.</span>';
         return;
@@ -601,11 +635,13 @@ function renderDeliveryEstimate(quote, message = '') {
 function scheduleDeliveryQuote() { clearTimeout(cartDeliveryQuoteTimer); cartDeliveryQuoteTimer = setTimeout(requestDeliveryQuote, 320); }
 async function requestDeliveryQuote() {
     const items = CirvioStore.getCart(); const delivery = currentDeliveryInput();
-    if (!items.length || delivery.address.length < 8 || !/^\d{6}$/.test(delivery.pinCode)) { cartDeliveryQuoteState = null; renderDeliveryEstimate(null, 'Enter your complete address and 6-digit PIN code to see the delivery charge.'); return; }
-    if (!window.CirvioAPI?.deliveryQuote) { renderDeliveryEstimate(null, 'Sign in to calculate delivery.'); return; }
-    const revision = ++cartDeliveryQuoteRevision; renderDeliveryEstimate(null, 'Calculating delivery...');
-    try { const quote = await CirvioAPI.deliveryQuote(items, delivery); if (revision !== cartDeliveryQuoteRevision) return; cartDeliveryQuoteState = quote; renderDeliveryEstimate(quote.delivery); }
-    catch (error) { if (revision !== cartDeliveryQuoteRevision) return; cartDeliveryQuoteState = null; renderDeliveryEstimate(null, error.message || 'Delivery charge could not be calculated yet.'); }
+    if (!items.length || delivery.address.length < 8 || !/^\d{6}$/.test(delivery.pinCode)) { cartDeliveryQuoteState = null; cartDeliveryQuoteError = null; renderDeliveryEstimate(null, 'Enter your complete address and 6-digit PIN code to see the delivery charge.'); return; }
+    if (!window.CirvioAPI?.deliveryQuote) { cartDeliveryQuoteError = null; renderDeliveryEstimate(null, 'Sign in to calculate delivery.'); return; }
+    const revision = ++cartDeliveryQuoteRevision;
+    cartDeliveryQuoteError = null;
+    renderDeliveryEstimate(null, 'Calculating delivery...');
+    try { const quote = await CirvioAPI.deliveryQuote(items, delivery); if (revision !== cartDeliveryQuoteRevision) return; cartDeliveryQuoteState = quote; cartDeliveryQuoteError = null; renderDeliveryEstimate(quote.delivery); }
+    catch (error) { if (revision !== cartDeliveryQuoteRevision) return; cartDeliveryQuoteState = null; cartDeliveryQuoteError = error; renderDeliveryEstimate(null, error.message || 'Delivery charge could not be calculated yet.'); }
 }
 
 function cartEnsureDrawer() {
@@ -623,8 +659,10 @@ function cartEnsureDrawer() {
     <div class="cd-body" id="cdBody"></div>
     <div class="cd-foot" id="cdFoot">
       <div class="cd-total-row"><span>Items subtotal</span><span id="cdSubtotal">Rs 0</span></div>
+      <div class="cd-total-row cd-delivery-total"><span>Delivery from seller</span><span id="cdDeliveryCost">Calculating…</span></div>
+      <div class="cd-total-row cd-grand-total"><span>Total payable</span><span id="cdGrandTotal">—</span></div>
       <section class="cd-delivery" aria-labelledby="cdDeliveryHeading">
-        <div class="cd-delivery-heading"><strong id="cdDeliveryHeading">Delivery details</strong><span>Price calculated securely</span></div>
+        <div class="cd-delivery-heading"><strong id="cdDeliveryHeading">Delivery details</strong><span>Seller to buyer route</span></div>
         <div class="cd-saved-address" id="cdSavedAddress" aria-live="polite"></div>
         <div class="cd-delivery-fields">
           <label>Saved delivery PIN code<input id="cdDeliveryPinCode" readonly aria-readonly="true" placeholder="Set in Profile"></label>
@@ -632,9 +670,9 @@ function cartEnsureDrawer() {
         <p class="cd-delivery-help">Checkout uses your saved address. CIRVIO calculates the road route from each seller's pickup address. Up to 15 km uses distance slabs; longer routes use packed-weight courier rates.</p>
         <div class="cd-delivery-estimate" id="cdDeliveryEstimate" aria-live="polite">Loading your saved delivery address...</div>
       </section>
-      <div class="cd-manual-note">No online payment gateway. Admin will confirm payment manually and update dispatch.</div>
-      <button class="btn btn-terracotta cd-place-btn" id="cdPlaceBtn" style="width:100%;justify-content:center;">Place Order</button>
-      <div class="cd-secure"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Manual checkout via CIRVIO operations</div>
+      <div class="cd-manual-note">Payment is confirmed by CIRVIO after the order is placed. Dispatch starts after confirmation.</div>
+      <button class="btn btn-terracotta cd-place-btn" id="cdPlaceBtn" style="width:100%;justify-content:center;" disabled>Calculate delivery to continue</button>
+      <div class="cd-secure"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Final total is based on saved pickup and delivery locations</div>
     </div>
     <div class="cd-success" id="cdSuccess">
       <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.6 2.6L16 9.5"/></svg>
@@ -714,6 +752,7 @@ function renderCartDrawer() {
     </div>
   `).join('');
     document.getElementById('cdSubtotal').textContent = rupees(cartTotal());
+    renderCartCostSummary(null);
     const address = currentDeliveryInput();
     const saved = document.getElementById('cdSavedAddress');
     const pin = document.getElementById('cdDeliveryPinCode');
@@ -752,6 +791,13 @@ async function cartPlaceOrder() {
     try {
         const delivery = currentDeliveryInput();
         if (!delivery.address || !/^\d{6}$/.test(delivery.pinCode)) throw new Error('Set your saved delivery address and PIN code in Profile before checkout.');
+        if (!hasCalculatedDelivery(cartDeliveryQuoteState?.delivery)) {
+            await requestDeliveryQuote();
+            if (!hasCalculatedDelivery(cartDeliveryQuoteState?.delivery)) {
+                if (cartDeliveryQuoteError?.status === 401) throw new Error('Sign in again to calculate delivery and place this order. Your cart is still saved.');
+                throw new Error(cartDeliveryQuoteError?.message || 'Delivery total is not ready yet. Check both saved addresses and try again.');
+            }
+        }
         checkoutResult = await CirvioAPI.checkout(items, delivery);
         if (!checkoutResult.order?._id) throw new Error('The server did not confirm your order. Please check your orders before retrying.');
     } catch (err) {

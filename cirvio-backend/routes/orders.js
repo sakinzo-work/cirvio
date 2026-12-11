@@ -26,7 +26,7 @@ function requestedDelivery(body = {}) {
 }
 function savedDeliveryAddress(user = {}) {
     const address = user.deliveryAddress || {};
-    const line = [address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ');
+    const line = [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ');
     return { address: line, pinCode: String(address.pinCode || '').trim() };
 }
 function hasSavedDeliveryAddress(user = {}) {

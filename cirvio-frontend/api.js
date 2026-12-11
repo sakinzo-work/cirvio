@@ -350,24 +350,35 @@ const CirvioAPI = {
     },
     async deliveryQuote(items, delivery = {}) {
         await this.ensureSession();
-        return this.request('/api/orders/quote', {
+        const sendQuote = () => this.request('/api/orders/quote', {
             method: 'POST',
             body: JSON.stringify({
                 items: items.map(item => ({ productId: item.id || item.productId, qty: item.qty || 1 })),
                 delivery
             })
         });
+        try { return await sendQuote(); }
+        catch (error) {
+            // A deployment can rotate an otherwise valid session between opening the cart and asking for a quote.
+            if (error.status === 401 && await this.refreshSession({ force: true })) return sendQuote();
+            throw error;
+        }
     },
     async checkout(items, delivery = {}) {
         await this.ensureSession();
         const normalizedDelivery = typeof delivery === 'string' ? { address: delivery } : delivery;
-        return this.request('/api/orders', {
+        const placeOrder = () => this.request('/api/orders', {
             method: 'POST',
             body: JSON.stringify({
                 items: items.map(item => ({ productId: item.id || item.productId, qty: item.qty || 1 })),
                 delivery: normalizedDelivery
             })
         });
+        try { return await placeOrder(); }
+        catch (error) {
+            if (error.status === 401 && await this.refreshSession({ force: true })) return placeOrder();
+            throw error;
+        }
     },
     async sendMessage(productId, text) {
         await this.ensureSession();

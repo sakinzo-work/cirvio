@@ -30,7 +30,9 @@
     const routeText = route => route?.available && Number.isFinite(Number(route.distanceKm)) ? Number(route.distanceKm).toFixed(1) + ' km' : 'Unavailable';
     const routeHelp = route => route?.available ? 'Road distance from saved addresses.' : (route?.reason || 'Add a complete address and PIN code to calculate this route.');
     const addressCard = (title, person, point) => `<article class="purchase-route-address"><span>${esc(title)}</span><strong>${esc(person?.name || point?.label || title)}</strong><p>${esc(point?.address || 'Address unavailable')}${point?.pinCode ? '<br>PIN ' + esc(point.pinCode) : ''}</p></article>`;
-    const directionUrl = (from, to) => 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(from || '') + '&destination=' + encodeURIComponent(to || '') + '&travelmode=driving';
+    const mapLocation = point => Number.isFinite(Number(point?.lat)) && Number.isFinite(Number(point?.lon))
+        ? `${Number(point.lat)},${Number(point.lon)}` : String(point?.address || '');
+    const directionUrl = (from, to) => 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(mapLocation(from)) + '&destination=' + encodeURIComponent(mapLocation(to)) + '&travelmode=driving';
     let routeData;
     let routeMap;
     let routeLayers;
@@ -45,8 +47,10 @@
         if (loading) loading.hidden = true;
         if (!routeMap) {
             routeMap = window.L.map(element, { zoomControl: true, attributionControl: true }).setView([20.5937, 78.9629], 5);
-            window.L.tileLayer('https://{s}.basemaps.cartocdn.com/voyager/{z}/{x}/{y}{r}.png', {
-                subdomains: 'abcd', maxZoom: 20, attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+            // Keep the purchase map on the same reliable tile service as the
+            // working all-users map in the admin panel.
+            window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                subdomains: 'abc', maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
             }).addTo(routeMap);
             routeLayers = window.L.layerGroup().addTo(routeMap);
         }
@@ -101,13 +105,13 @@
         document.querySelectorAll('[data-route]').forEach(button => button.classList.toggle('active', button.dataset.route === kind));
         document.getElementById('purchaseRouteCaption').textContent = route.title + ' · ' + routeText(routeInfo) + '. ' + routeHelp(routeInfo);
         const external = document.getElementById('purchaseRouteExternal');
-        if (!route.from?.address || !route.to?.address) {
+        if (!mapLocation(route.from) || !mapLocation(route.to)) {
             renderMap(routeInfo, route);
             external.removeAttribute('href'); external.setAttribute('aria-disabled', 'true');
-            document.getElementById('purchaseRouteMapNote').textContent = 'Available saved locations are shown. Add complete addresses and PIN codes to calculate the road route.';
+            document.getElementById('purchaseRouteMapNote').textContent = 'Available saved locations are shown. Set the missing pickup or delivery location to calculate the road route.';
             return;
         }
-        external.href = directionUrl(route.from.address, route.to.address);
+        external.href = directionUrl(route.from, route.to);
         external.removeAttribute('aria-disabled');
         renderMap(routeInfo, route);
         document.getElementById('purchaseRouteMapNote').textContent = routeInfo.geometry?.length > 1

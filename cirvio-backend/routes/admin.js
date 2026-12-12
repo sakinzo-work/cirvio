@@ -66,13 +66,16 @@ function savedPoint(location = {}) {
     return latitude !== null && longitude !== null
         ? { lat: latitude, lon: longitude } : null;
 }
-function routeLocation(label, user, primaryAddress = '', primaryPinCode = '') {
+function routeLocation(label, user, primaryAddress = '', primaryPinCode = '', pointSource = null) {
     const saved = user?.deliveryAddress || {};
+    // A purchase keeps the seller's pickup point as a snapshot. Prefer it so a
+    // later profile-address edit cannot move an already-created delivery route.
+    const point = savedPoint(pointSource || {}) || savedPoint(saved);
     return {
         label,
         address: String(primaryAddress || addressText(saved) || user?.city || '').trim(),
         pinCode: String(primaryPinCode || saved.pinCode || '').trim(),
-        ...savedPoint(saved)
+        ...(point || {})
     };
 }
 async function lookupRoutePoint(location) {
@@ -83,7 +86,10 @@ async function lookupRoutePoint(location) {
 }
 async function staffRoute(origin, destination) {
     const [originPoint, destinationPoint] = await Promise.all([lookupRoutePoint(origin), lookupRoutePoint(destination)]);
-    if (!validLocation(origin.address, origin.pinCode) || !validLocation(destination.address, destination.pinCode)) {
+    // Exact GPS pins are enough to draw and calculate a route. Older records
+    // may have an incomplete text address, so only require it when no GPS pin
+    // is available for that end of the route.
+    if ((!originPoint && !validLocation(origin.address, origin.pinCode)) || (!destinationPoint && !validLocation(destination.address, destination.pinCode))) {
         return { available: false, distanceKm: null, geometry: [], origin: originPoint, destination: destinationPoint, reason: 'A complete address and PIN code are required for this route.' };
     }
     try {
@@ -521,7 +527,10 @@ router.get('/orders/:id/locations', async (req, res, next) => {
             User.findById(order.buyer).select('city deliveryAddress').lean()
         ]);
         const admin = routeLocation('CIRVIO operations base', req.user);
-        const seller = routeLocation('Seller pickup', sellerUser, item.sourcePickupAddress, item.sourcePinCode);
+        const seller = routeLocation('Seller pickup', sellerUser, item.sourcePickupAddress, item.sourcePinCode, {
+            latitude: item.sourcePickupLatitude,
+            longitude: item.sourcePickupLongitude
+        });
         const buyer = routeLocation('Buyer delivery', buyerUser, order.deliveryAddress, order.delivery?.deliveryPinCode);
         const [adminToSeller, sellerToBuyer, adminToBuyer] = await Promise.all([
             staffRoute(admin, seller), staffRoute(seller, buyer), staffRoute(admin, buyer)

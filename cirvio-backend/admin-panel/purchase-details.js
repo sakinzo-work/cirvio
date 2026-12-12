@@ -40,8 +40,10 @@
     let routeLayerControl;
     let routeTileFallbackActive = false;
 
-    function openStreetLayer(url, attribution) {
-        return window.L.tileLayer(url, { subdomains: 'abc', maxZoom: 19, crossOrigin: true, attribution });
+    function openStreetLayer(url, attribution, maxZoom = 20) {
+        // Tile images are only displayed; asking for CORS can make public OSM
+        // tiles fail and leave the map grey in desktop/PWA browsers.
+        return window.L.tileLayer(url, { subdomains: 'abc', maxZoom, attribution });
     }
 
     function initialiseMap() {
@@ -54,25 +56,26 @@
         if (loading) loading.hidden = true;
         if (!routeMap) {
             routeMap = window.L.map(element, { zoomControl: false, attributionControl: true, preferCanvas: true }).setView([20.5937, 78.9629], 5);
-            // OpenStreetMap street tiles show nearby roads, shops and landmarks.
-            routeStreetLayer = openStreetLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', '&copy; OpenStreetMap contributors').addTo(routeMap);
+            // Detailed free street view for roads, buildings, shops and areas.
+            routeStreetLayer = openStreetLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', '&copy; OpenStreetMap France contributors').addTo(routeMap);
             routeStreetLayer.on('tileerror', () => {
                 if (routeTileFallbackActive) return;
                 routeTileFallbackActive = true;
                 const failedLayer = routeStreetLayer;
                 routeMap.removeLayer(failedLayer);
-                routeStreetLayer = openStreetLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', '&copy; OpenStreetMap France contributors').addTo(routeMap);
+                routeStreetLayer = openStreetLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', '&copy; OpenStreetMap contributors', 19).addTo(routeMap);
                 if (routeLayerControl) {
                     routeLayerControl.removeLayer(failedLayer);
-                    routeLayerControl.addBaseLayer(routeStreetLayer, 'Street');
+                    routeLayerControl.addBaseLayer(routeStreetLayer, 'Detailed streets');
                 }
             });
+            const neighbourhoods = openStreetLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', '&copy; OpenStreetMap contributors &copy; CARTO');
             const satellite = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
                 maxZoom: 19, attribution: 'Tiles &copy; Esri'
             });
             window.L.control.zoom({ position: 'bottomright' }).addTo(routeMap);
             window.L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(routeMap);
-            routeLayerControl = window.L.control.layers({ Street: routeStreetLayer, Satellite: satellite }, null, { position: 'topright', collapsed: true }).addTo(routeMap);
+            routeLayerControl = window.L.control.layers({ 'Detailed streets': routeStreetLayer, 'Areas & shops': neighbourhoods, Satellite: satellite }, null, { position: 'topright', collapsed: true }).addTo(routeMap);
             routeLayers = window.L.layerGroup().addTo(routeMap);
         }
         return routeMap;
@@ -135,7 +138,9 @@
         external.href = directionUrl(route.from, route.to);
         external.removeAttribute('aria-disabled');
         renderMap(routeInfo, route);
-        document.getElementById('purchaseRouteMapNote').textContent = routeInfo.geometry?.length > 1
+        document.getElementById('purchaseRouteMapNote').textContent = routeInfo.estimated
+            ? 'The road service is temporarily unavailable, so this straight-line route is an estimate from the saved GPS pins.'
+            : routeInfo.geometry?.length > 1
             ? 'Road route is calculated from the saved pickup and delivery addresses. Visible only to CIRVIO staff.'
             : 'Directions are shown from saved pickup and delivery addresses. Open Maps for turn-by-turn navigation.';
     };

@@ -37,11 +37,13 @@ const orderSchema = new mongoose.Schema(
             originPinCodes: [{ type: String }],
             shipmentWeightKg: { type: Number, default: 0 },
             routeDistanceKm: { type: Number, default: 0 },
+            routeEstimated: { type: Boolean, default: false },
             segments: [{
                 seller: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
                 type: { type: String, enum: ['local', 'courier'], default: 'courier' },
                 quoteStatus: { type: String, enum: ['calculated', 'needs-courier-quote'], default: 'calculated' },
                 routeDistanceKm: { type: Number, default: 0 },
+                routeEstimated: { type: Boolean, default: false },
                 shipmentWeightKg: { type: Number, default: 0 },
                 baseFee: { type: Number, default: null },
                 handlingFee: { type: Number, default: 0 },

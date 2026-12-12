@@ -6,7 +6,7 @@ const mongoose = require('mongoose');
 const listingNotifications = require('../services/listing-notifications');
 const { createOtp, readOtp } = require('../services/order-otp');
 const { calculateDelivery } = require('../services/delivery-pricing');
-const { routeDistanceKm } = require('../services/delivery-distance');
+const { routeDetails } = require('../services/delivery-distance');
 
 const router = express.Router();
 
@@ -46,13 +46,13 @@ async function priceQuote(orderItems, delivery) {
     const routeSegments = await Promise.all([...shipments.values()].map(async shipment => {
         if (!shipment.pickupAddress || shipment.pickupAddress.length < 8) throw Object.assign(new Error('This listing needs a complete seller pickup address before it can be ordered'), { status: 400 });
         if (!/^\d{6}$/.test(shipment.pickupPinCode || '')) throw Object.assign(new Error('This listing needs a seller pickup PIN code before it can be ordered'), { status: 400 });
-        const distanceKm = await routeDistanceKm({
+        const route = await routeDetails({
             originAddress: shipment.pickupAddress, originPinCode: shipment.pickupPinCode,
             destinationAddress: delivery.address, destinationPinCode: delivery.pinCode,
             originLatitude: shipment.pickupLatitude, originLongitude: shipment.pickupLongitude,
             destinationLatitude: delivery.latitude, destinationLongitude: delivery.longitude
         });
-        return { seller: shipment.seller, shipmentWeightKg: shipment.shipmentWeightKg, distanceKm };
+        return { seller: shipment.seller, shipmentWeightKg: shipment.shipmentWeightKg, distanceKm: route.distanceKm, routeEstimated: Boolean(route.estimated) };
     }));
     return calculateDelivery({
         subtotal: orderItems.reduce((total, item) => total + Number(item.price || 0) * Number(item.qty || 1), 0),

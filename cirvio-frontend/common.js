@@ -545,7 +545,7 @@ window.CirvioLocationPicker = {
             const initialLat = usableCoordinate(initialAddress.latitude, -90, 90) ? Number(initialAddress.latitude) : 19.076;
             const initialLon = usableCoordinate(initialAddress.longitude, -180, 180) ? Number(initialAddress.longitude) : 72.8777;
             const map = L.map(mapElement, { zoomControl: true }).setView([initialLat, initialLon], usableCoordinate(initialAddress.latitude, -90, 90) ? 16 : 11);
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+            L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
             const marker = L.marker([initialLat, initialLon], { draggable: true }).addTo(map);
             let selected = null; let lookupRevision = 0;
             const close = (value = null) => { map.remove(); overlay.remove(); resolve(value); };
@@ -695,7 +695,7 @@ function renderDeliveryEstimate(quote, message = '') {
         return;
     }
     const distance = Number(quote.routeDistanceKm || 0);
-    const route = distance ? distance.toFixed(1) + ' km from seller to you' : 'Seller-to-you route calculated';
+    const route = distance ? distance.toFixed(1) + ' km from seller to you' + (quote.routeEstimated ? ' (route estimate)' : '') : 'Seller-to-you route calculated';
     const discount = Number(quote.deliveryDiscount || 0);
     target.innerHTML = '<strong>' + route + '</strong><span>Delivery ' + rupees(Number(quote.baseFee || 0) + Number(quote.handlingFee || 0)) + (discount ? ' - ' + rupees(discount) : '') + ' = <b>' + rupees(quote.finalFee) + '</b></span>';
 }

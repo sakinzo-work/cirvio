@@ -52,14 +52,43 @@ async function routeDetails({ originAddress, originPinCode, destinationAddress, 
         exactPoint(originLatitude, originLongitude) || geocodeAddress(originAddress, originPinCode),
         exactPoint(destinationLatitude, destinationLongitude) || geocodeAddress(destinationAddress, destinationPinCode)
     ]);
-    const endpoint = String(process.env.DELIVERY_ROUTER_URL || 'https://router.project-osrm.org/route/v1/driving').replace(/\/$/, '');
-    const route = await requestJson(`${endpoint}/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=full&geometries=geojson&alternatives=false&steps=false`);
-    const meters = Number(route?.routes?.[0]?.distance);
-    if (!Number.isFinite(meters) || meters <= 0) throw createDeliveryError('A delivery route could not be calculated for these addresses. Check both addresses and try again.');
-    const geometry = Array.isArray(route?.routes?.[0]?.geometry?.coordinates)
-        ? route.routes[0].geometry.coordinates.filter(point => Array.isArray(point) && validCoordinate(point[0]) && validCoordinate(point[1])).map(([lon, lat]) => [Number(lon), Number(lat)])
-        : [];
-    return { distanceKm: Math.round((meters / 1000) * 100) / 100, origin, destination, geometry };
+    // Public routing servers occasionally time out. Try an alternate OSRM service
+    // before falling back to a clearly marked distance estimate, so checkout does
+    // not fail just because one public route host is temporarily busy.
+    const configured = String(process.env.DELIVERY_ROUTER_URL || '').replace(/\/$/, '');
+    const endpoints = [...new Set([
+        configured,
+        'https://router.project-osrm.org/route/v1/driving',
+        'https://routing.openstreetmap.de/routed-car/route/v1/driving'
+    ].filter(Boolean))];
+    let lastError;
+    for (const endpoint of endpoints) {
+        try {
+            const route = await requestJson(`${endpoint}/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=full&geometries=geojson&alternatives=false&steps=false`);
+            const meters = Number(route?.routes?.[0]?.distance);
+            if (!Number.isFinite(meters) || meters <= 0) continue;
+            const geometry = Array.isArray(route?.routes?.[0]?.geometry?.coordinates)
+                ? route.routes[0].geometry.coordinates.filter(point => Array.isArray(point) && validCoordinate(point[0]) && validCoordinate(point[1])).map(([lon, lat]) => [Number(lon), Number(lat)])
+                : [];
+            return { distanceKm: Math.round((meters / 1000) * 100) / 100, origin, destination, geometry, estimated: false };
+        } catch (error) { lastError = error; }
+    }
+
+    // Both pins are exact GPS coordinates. Keep an estimated route visible for
+    // the customer and operations team until the external road router recovers.
+    const toRadians = value => Number(value) * Math.PI / 180;
+    const earthKm = 6371;
+    const latDelta = toRadians(destination.lat - origin.lat);
+    const lonDelta = toRadians(destination.lon - origin.lon);
+    const haversine = Math.sin(latDelta / 2) ** 2 + Math.cos(toRadians(origin.lat)) * Math.cos(toRadians(destination.lat)) * Math.sin(lonDelta / 2) ** 2;
+    const straightLineKm = earthKm * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+    if (Number.isFinite(straightLineKm) && straightLineKm > 0) {
+        return {
+            distanceKm: Math.round((straightLineKm * 1.3) * 100) / 100,
+            origin, destination, geometry: [[origin.lon, origin.lat], [destination.lon, destination.lat]], estimated: true
+        };
+    }
+    throw lastError || createDeliveryError('A delivery route could not be calculated for these addresses. Check both addresses and try again.');
 }
 
 async function routeDistanceKm(details) {

@@ -47,19 +47,19 @@ function quoteSegment(segment) {
     if (localFee !== null) {
         return {
             seller: segment.seller || null, type: 'local', quoteStatus: 'calculated', routeDistanceKm: distanceKm,
-            shipmentWeightKg, baseFee: localFee, handlingFee: 0, actualCourierRate: null, deliveryDiscount: 0, finalFee: localFee
+            shipmentWeightKg, routeEstimated: Boolean(segment.routeEstimated), baseFee: localFee, handlingFee: 0, actualCourierRate: null, deliveryDiscount: 0, finalFee: localFee
         };
     }
     const courier = courierBaseFee(shipmentWeightKg);
     if (courier.quoteStatus === 'needs-courier-quote') {
         return {
             seller: segment.seller || null, type: 'courier', quoteStatus: 'needs-courier-quote', routeDistanceKm: distanceKm,
-            shipmentWeightKg, baseFee: null, handlingFee: COURIER_HANDLING_FEE, actualCourierRate: null, deliveryDiscount: 0, finalFee: null
+            shipmentWeightKg, routeEstimated: Boolean(segment.routeEstimated), baseFee: null, handlingFee: COURIER_HANDLING_FEE, actualCourierRate: null, deliveryDiscount: 0, finalFee: null
         };
     }
     return {
         seller: segment.seller || null, type: 'courier', quoteStatus: 'calculated', routeDistanceKm: distanceKm,
-        shipmentWeightKg, baseFee: courier.baseFee, handlingFee: 0, actualCourierRate: null, deliveryDiscount: 0, finalFee: courier.baseFee
+        shipmentWeightKg, routeEstimated: Boolean(segment.routeEstimated), baseFee: courier.baseFee, handlingFee: 0, actualCourierRate: null, deliveryDiscount: 0, finalFee: courier.baseFee
     };
 }
 
@@ -95,6 +95,7 @@ function calculateDelivery({ subtotal, shipmentWeightKg, deliveryPinCode, routeS
     const discount = knownCharge === null ? 0 : discountFor({ subtotal: amount, weightKg, charge: knownCharge });
     const segments = knownCharge === null ? initialSegments : spreadDiscount(initialSegments, discount);
     const localOnly = initialSegments.every(segment => segment.type === 'local');
+    const routeEstimated = initialSegments.some(segment => segment.routeEstimated);
     const routeDistanceKm = money(initialSegments.reduce((sum, segment) => sum + segment.routeDistanceKm, 0));
     const routeLabel = initialSegments.length === 1
         ? `${initialSegments[0].routeDistanceKm.toFixed(1)} km from the seller pickup address`
@@ -104,7 +105,7 @@ function calculateDelivery({ subtotal, shipmentWeightKg, deliveryPinCode, routeS
         return {
             type: localOnly ? 'local' : 'courier', quoteStatus: 'needs-courier-quote', deliveryPinCode: buyerPin,
             shipmentWeightKg: weightKg, routeDistanceKm, baseFee, handlingFee, actualCourierRate: null,
-            deliveryDiscount: 0, finalFee: null, segments, calculatedAt: new Date(),
+            routeEstimated, deliveryDiscount: 0, finalFee: null, segments, calculatedAt: new Date(),
             customerMessage: `${routeLabel}. A shipment above 5 kg needs a courier quote; Rs 30 handling applies.`
         };
     }
@@ -114,8 +115,8 @@ function calculateDelivery({ subtotal, shipmentWeightKg, deliveryPinCode, routeS
     return {
         type: localOnly ? 'local' : 'courier', quoteStatus: 'calculated', deliveryPinCode: buyerPin,
         shipmentWeightKg: weightKg, routeDistanceKm, baseFee, handlingFee, actualCourierRate: null,
-        deliveryDiscount: discount, finalFee, segments, calculatedAt: new Date(),
-        customerMessage: `${routeLabel}. ${localOnly ? 'Local distance slab applied.' : 'Routes over 15 km use the packed-weight courier rate.'} ${discountMessage}`.trim()
+        routeEstimated, deliveryDiscount: discount, finalFee, segments, calculatedAt: new Date(),
+        customerMessage: `${routeLabel}${routeEstimated ? ' (temporary route estimate).' : '.'} ${localOnly ? 'Local distance slab applied.' : 'Routes over 15 km use the packed-weight courier rate.'} ${discountMessage}`.trim()
     };
 }
 

@@ -842,13 +842,13 @@
             passwordResetStatus.className = 'auth-note ' + type;
         }
 
-        function openPasswordReset() {
+        function openPasswordReset(prefilledEmail = '') {
             passwordResetCodeSent = false;
             passwordResetCodeFields.hidden = true;
             passwordResetSubmit.textContent = 'Send code';
             resendPasswordResetBtn.hidden = true;
             document.getElementById('passwordResetCopy').textContent = 'Enter your account email and we will send a 6-digit reset code.';
-            document.getElementById('passwordResetEmail').value = document.getElementById('email').value.trim();
+            document.getElementById('passwordResetEmail').value = prefilledEmail || document.getElementById('email').value.trim();
             document.getElementById('passwordResetOtp').value = '';
             document.getElementById('passwordResetPassword').value = '';
             document.getElementById('passwordResetConfirm').value = '';
@@ -1183,7 +1183,11 @@
                 const result = await CirvioAPI.confirmPasswordReset(email, otp, password);
                 setPasswordResetStatus(result.message || 'Password reset successfully. You can now sign in.', 'ok');
                 document.getElementById('password').value = '';
-                setTimeout(closePasswordReset, 900);
+                if (params.get('reset') === '1' && CirvioAPI.token()) {
+                    setTimeout(() => location.assign(nextUrl), 900);
+                } else {
+                    setTimeout(closePasswordReset, 900);
+                }
             } catch (error) {
                 setPasswordResetStatus(error.message || 'Could not reset your password.', 'error');
             } finally {
@@ -1200,6 +1204,10 @@
             setPasswordResetStatus('You can request a new code now.', '');
             document.getElementById('passwordResetEmail').focus();
         });
+
+        if (params.get('reset') === '1') {
+            setTimeout(() => openPasswordReset(params.get('email') || ''), 0);
+        }
 
         bindPasswordVisibilityControls();
 

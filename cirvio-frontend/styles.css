@@ -1657,6 +1657,27 @@ section {
     justify-content: flex-start;
 }
 
+.forgot-profile-password {
+    min-height: 42px;
+    padding: 8px 4px;
+    border: 0;
+    color: var(--terracotta-deep);
+    background: transparent;
+    font: inherit;
+    font-size: .84rem;
+    font-weight: 750;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+}
+
+.forgot-profile-password:hover,
+.forgot-profile-password:focus-visible {
+    color: var(--olive-deep);
+    outline: 0;
+}
+
 .account-action-row,
 .danger-zone {
     display: grid;

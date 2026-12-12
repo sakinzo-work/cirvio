@@ -424,6 +424,7 @@
                             </div>
                             <div class="form-actions settings-actions">
                                 <button type="submit" class="btn btn-outline" id="passwordSubmit">Update Password</button>
+                                <button type="button" class="forgot-profile-password" id="forgotProfilePassword">Forgot current password?</button>
                             </div>
                         </form>
                     </div>
@@ -845,6 +846,19 @@
             button.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
             button.setAttribute('aria-pressed', String(showing));
         }));
+
+        document.getElementById('forgotProfilePassword').addEventListener('click', () => {
+            const email = String(CirvioStore.getProfile()?.email || '').trim();
+            if (!/^\S+@\S+\.\S+$/.test(email)) {
+                showToast('Save a valid email address in your profile before resetting your password');
+                return;
+            }
+            const resetUrl = new URL('login.html', location.href);
+            resetUrl.searchParams.set('reset', '1');
+            resetUrl.searchParams.set('email', email);
+            resetUrl.searchParams.set('next', 'profile.html#settings');
+            location.assign(resetUrl.href);
+        });
 
         /* ---------- settings form ---------- */
         const applyProfileLocation = (address = {}) => {

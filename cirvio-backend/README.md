@@ -22,6 +22,17 @@ Edit `.env`:
 
 Set one of the following email configurations in the backend's production environment to deliver password-reset codes. Credentials must be set in Render's **Environment** settings, never committed to Git.
 
+#### Recommended: Brevo API over HTTPS
+
+This avoids SMTP port restrictions on cloud hosts. In Brevo, open **Settings > SMTP & API > API Keys**, create an **API v3 key**, then add:
+
+```text
+BREVO_API_KEY=your-brevo-api-v3-key
+SMTP_FROM=verified-sender@example.com
+```
+
+`SMTP_FROM` must be a sender verified in Brevo. When `BREVO_API_KEY` is present, CIRVIO automatically uses Brevo's transactional email API instead of SMTP.
+
 For Gmail, enable 2-Step Verification for the sender account and create a Google **App Password**. Use that 16-character app password, not the normal Gmail password:
 
 ```text

@@ -89,7 +89,8 @@ async function sendPasswordResetOtp({ email, otp }) {
             return;
         } catch (error) {
             console.error('Brevo password-reset email could not be delivered:', error.code || error.message);
-            throw Object.assign(new Error('Could not deliver the reset code. Check the Brevo sender and API key.'), {
+            const providerReason = String(error.message || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 180);
+            throw Object.assign(new Error(`Could not deliver the reset code. ${providerReason || 'Check the Brevo sender and API key.'}`), {
                 status: 502,
                 code: 'BREVO_DELIVERY_FAILED'
             });

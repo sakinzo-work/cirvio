@@ -689,8 +689,8 @@ function getUserLocationMap() {
     if (fallback) fallback.hidden = true;
     if (!userLocationMap) {
         userLocationMap = window.L.map(mapElement, { zoomControl: true, scrollWheelZoom: true }).setView([20.5937, 78.9629], 5);
-        userLocationStreetLayer = window.L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', {
-            subdomains: 'abc', maxZoom: 20, attribution: '&copy; OpenStreetMap France contributors'
+        userLocationStreetLayer = window.L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            subdomains: 'abc', maxZoom: 20, attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
         }).addTo(userLocationMap);
         userLocationStreetLayer.on('tileerror', () => {
             if (userLocationTileFallbackActive) return;
@@ -703,13 +703,13 @@ function getUserLocationMap() {
             userLocationLayerControl?.removeLayer(failedLayer);
             userLocationLayerControl?.addBaseLayer(userLocationStreetLayer, 'Detailed streets');
         });
-        const neighbourhoods = window.L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-            subdomains: 'abcd', maxZoom: 20, attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+        const neighbourhoods = window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            subdomains: 'abc', maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
         });
         const satellite = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
             maxZoom: 19, attribution: 'Tiles &copy; Esri'
         });
-        userLocationLayerControl = window.L.control.layers({ 'Detailed streets': userLocationStreetLayer, 'Areas & shops': neighbourhoods, Satellite: satellite }, null, { position: 'topright', collapsed: true }).addTo(userLocationMap);
+        userLocationLayerControl = window.L.control.layers({ 'Detailed streets': userLocationStreetLayer, OpenStreetMap: neighbourhoods, Satellite: satellite }, null, { position: 'topright', collapsed: true }).addTo(userLocationMap);
     }
     setTimeout(() => userLocationMap.invalidateSize(), 0);
     return userLocationMap;

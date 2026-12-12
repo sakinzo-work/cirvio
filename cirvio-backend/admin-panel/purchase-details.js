@@ -57,7 +57,7 @@
         if (!routeMap) {
             routeMap = window.L.map(element, { zoomControl: false, attributionControl: true, preferCanvas: true }).setView([20.5937, 78.9629], 5);
             // Detailed free street view for roads, buildings, shops and areas.
-            routeStreetLayer = openStreetLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', '&copy; OpenStreetMap France contributors').addTo(routeMap);
+            routeStreetLayer = openStreetLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', '&copy; OpenStreetMap contributors &copy; CARTO').addTo(routeMap);
             routeStreetLayer.on('tileerror', () => {
                 if (routeTileFallbackActive) return;
                 routeTileFallbackActive = true;
@@ -69,13 +69,13 @@
                     routeLayerControl.addBaseLayer(routeStreetLayer, 'Detailed streets');
                 }
             });
-            const neighbourhoods = openStreetLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', '&copy; OpenStreetMap contributors &copy; CARTO');
+            const neighbourhoods = openStreetLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', '&copy; OpenStreetMap contributors', 19);
             const satellite = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
                 maxZoom: 19, attribution: 'Tiles &copy; Esri'
             });
             window.L.control.zoom({ position: 'bottomright' }).addTo(routeMap);
             window.L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(routeMap);
-            routeLayerControl = window.L.control.layers({ 'Detailed streets': routeStreetLayer, 'Areas & shops': neighbourhoods, Satellite: satellite }, null, { position: 'topright', collapsed: true }).addTo(routeMap);
+            routeLayerControl = window.L.control.layers({ 'Detailed streets': routeStreetLayer, OpenStreetMap: neighbourhoods, Satellite: satellite }, null, { position: 'topright', collapsed: true }).addTo(routeMap);
             routeLayers = window.L.layerGroup().addTo(routeMap);
         }
         return routeMap;

@@ -354,12 +354,11 @@ async function mockPush(page, { permission = 'default', nextPermission = 'grante
             assert.equal(await page.locator('#statSold').innerText(), '1');
         }, pathname => pathname === '/api/products/mine' ? { body: { products: [{ ...products[0], status: 'sold' }] } } : undefined, true);
 
-        await check('Profile forgot-password opens the prefilled email reset flow', async (page, base) => {
+        await check('Profile forgot-password opens the prefilled email reset dialog', async (page, base) => {
             await page.goto(base + '/profile.html');
             await page.locator('#forgotProfilePassword').click();
-            await page.waitForURL(/login\.html\?reset=1/);
-            await page.locator('#passwordResetOverlay.open').waitFor();
-            assert.equal(await page.locator('#passwordResetEmail').inputValue(), user.email);
+            await page.locator('#profilePasswordResetOverlay.open').waitFor();
+            assert.equal(await page.locator('#profilePasswordResetEmail').inputValue(), user.email);
         }, undefined, true);
 
         await check('Buyer order history keeps the delivery OTP available after checkout', async (page, base) => {

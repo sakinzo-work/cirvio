@@ -467,6 +467,25 @@
         </div>
     </section>
 
+    <div class="profile-reset-overlay" id="profilePasswordResetOverlay" role="dialog" aria-modal="true" aria-labelledby="profilePasswordResetTitle" aria-hidden="true">
+        <div class="profile-reset-dialog">
+            <div class="profile-reset-head">
+                <div class="profile-reset-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-6 6v3"/><path d="M6 12H4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-2-2H8"/><path d="M12 16v1"/></svg></div>
+                <div><h2 id="profilePasswordResetTitle">Reset password</h2><p id="profilePasswordResetCopy">We will send a 6-digit reset code to your account email.</p></div>
+            </div>
+            <form id="profilePasswordResetForm" novalidate>
+                <div class="field-group"><label for="profilePasswordResetEmail">Email address</label><input id="profilePasswordResetEmail" type="email" autocomplete="email" required></div>
+                <div id="profilePasswordResetCodeFields" hidden>
+                    <div class="field-group"><label for="profilePasswordResetOtp">Reset code</label><input id="profilePasswordResetOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"></div>
+                    <div class="field-group"><label for="profilePasswordResetPassword">New password</label><div class="field-password-control"><input id="profilePasswordResetPassword" type="password" autocomplete="new-password" minlength="6" placeholder="Minimum 6 characters"><button type="button" class="field-password-toggle" data-profile-password-toggle="profilePasswordResetPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div></div>
+                    <div class="field-group"><label for="profilePasswordResetConfirm">Confirm new password</label><div class="field-password-control"><input id="profilePasswordResetConfirm" type="password" autocomplete="new-password" minlength="6"><button type="button" class="field-password-toggle" data-profile-password-toggle="profilePasswordResetConfirm" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div></div>
+                </div>
+                <p class="profile-reset-status" id="profilePasswordResetStatus" role="status" aria-live="polite"></p>
+                <div class="profile-reset-actions"><button class="btn btn-terracotta" type="submit" id="profilePasswordResetSubmit">Send code</button><button class="btn btn-outline" type="button" id="profileResendPasswordResetBtn" hidden>Resend code</button><button class="btn btn-outline" type="button" id="closeProfilePasswordResetBtn">Cancel</button></div>
+            </form>
+        </div>
+    </div>
+
     <!-- bottom mobile nav (identical on every page) -->
     <nav class="bottom-nav">
         <ul>
@@ -847,17 +866,92 @@
             button.setAttribute('aria-pressed', String(showing));
         }));
 
+        let profilePasswordResetCodeSent = false;
+        const profilePasswordResetOverlay = document.getElementById('profilePasswordResetOverlay');
+        const profilePasswordResetStatus = document.getElementById('profilePasswordResetStatus');
+        const profilePasswordResetCodeFields = document.getElementById('profilePasswordResetCodeFields');
+        const profilePasswordResetSubmit = document.getElementById('profilePasswordResetSubmit');
+        const profileResendPasswordResetBtn = document.getElementById('profileResendPasswordResetBtn');
+
+        function setProfilePasswordResetStatus(message = '', type = '') {
+            profilePasswordResetStatus.textContent = message;
+            profilePasswordResetStatus.className = `profile-reset-status ${type}`;
+        }
+
+        function closeProfilePasswordReset() {
+            profilePasswordResetOverlay.classList.remove('open');
+            profilePasswordResetOverlay.setAttribute('aria-hidden', 'true');
+        }
+
+        function openProfilePasswordReset(email) {
+            profilePasswordResetCodeSent = false;
+            profilePasswordResetCodeFields.hidden = true;
+            profilePasswordResetSubmit.textContent = 'Send code';
+            profileResendPasswordResetBtn.hidden = true;
+            document.getElementById('profilePasswordResetCopy').textContent = 'We will send a 6-digit reset code to your account email.';
+            document.getElementById('profilePasswordResetEmail').value = email;
+            document.getElementById('profilePasswordResetOtp').value = '';
+            document.getElementById('profilePasswordResetPassword').value = '';
+            document.getElementById('profilePasswordResetConfirm').value = '';
+            setProfilePasswordResetStatus('');
+            profilePasswordResetOverlay.classList.add('open');
+            profilePasswordResetOverlay.setAttribute('aria-hidden', 'false');
+            setTimeout(() => document.getElementById('profilePasswordResetEmail').focus(), 50);
+        }
+
         document.getElementById('forgotProfilePassword').addEventListener('click', () => {
             const email = String(CirvioStore.getProfile()?.email || '').trim();
             if (!/^\S+@\S+\.\S+$/.test(email)) {
                 showToast('Save a valid email address in your profile before resetting your password');
                 return;
             }
-            const resetUrl = new URL('login.html', location.href);
-            resetUrl.searchParams.set('reset', '1');
-            resetUrl.searchParams.set('email', email);
-            resetUrl.searchParams.set('next', 'profile.html#settings');
-            location.assign(resetUrl.href);
+            openProfilePasswordReset(email);
+        });
+
+        document.getElementById('closeProfilePasswordResetBtn').addEventListener('click', closeProfilePasswordReset);
+        profilePasswordResetOverlay.addEventListener('click', event => { if (event.target === profilePasswordResetOverlay) closeProfilePasswordReset(); });
+        document.getElementById('profilePasswordResetForm').addEventListener('submit', async event => {
+            event.preventDefault();
+            const email = document.getElementById('profilePasswordResetEmail').value.trim();
+            if (!/^\S+@\S+\.\S+$/.test(email)) { setProfilePasswordResetStatus('Enter a valid email address.', 'error'); return; }
+            try {
+                profilePasswordResetSubmit.disabled = true;
+                if (!profilePasswordResetCodeSent) {
+                    profilePasswordResetSubmit.textContent = 'Sending...';
+                    const result = await CirvioAPI.requestPasswordReset(email);
+                    profilePasswordResetCodeSent = true;
+                    profilePasswordResetCodeFields.hidden = false;
+                    profileResendPasswordResetBtn.hidden = false;
+                    profilePasswordResetSubmit.textContent = 'Reset password';
+                    document.getElementById('profilePasswordResetCopy').textContent = 'Enter the 6-digit code from your email and choose a new password.';
+                    setProfilePasswordResetStatus(result.message || 'Check your email for the reset code.', 'ok');
+                    document.getElementById('profilePasswordResetOtp').focus();
+                    return;
+                }
+                const otp = document.getElementById('profilePasswordResetOtp').value.trim();
+                const password = document.getElementById('profilePasswordResetPassword').value;
+                const confirm = document.getElementById('profilePasswordResetConfirm').value;
+                if (!/^\d{6}$/.test(otp)) { setProfilePasswordResetStatus('Enter the 6-digit reset code.', 'error'); return; }
+                if (password.length < 6) { setProfilePasswordResetStatus('Password must be at least 6 characters.', 'error'); return; }
+                if (password !== confirm) { setProfilePasswordResetStatus('Passwords do not match.', 'error'); return; }
+                profilePasswordResetSubmit.textContent = 'Resetting...';
+                const result = await CirvioAPI.confirmPasswordReset(email, otp, password);
+                setProfilePasswordResetStatus(result.message || 'Password reset successfully.', 'ok');
+                setTimeout(closeProfilePasswordReset, 900);
+            } catch (error) {
+                setProfilePasswordResetStatus(error.message || 'Could not reset your password.', 'error');
+            } finally {
+                profilePasswordResetSubmit.disabled = false;
+                profilePasswordResetSubmit.textContent = profilePasswordResetCodeSent ? 'Reset password' : 'Send code';
+            }
+        });
+        profileResendPasswordResetBtn.addEventListener('click', () => {
+            profilePasswordResetCodeSent = false;
+            profilePasswordResetCodeFields.hidden = true;
+            profileResendPasswordResetBtn.hidden = true;
+            profilePasswordResetSubmit.textContent = 'Send code';
+            setProfilePasswordResetStatus('You can request a new code now.');
+            document.getElementById('profilePasswordResetEmail').focus();
         });
 
         /* ---------- settings form ---------- */

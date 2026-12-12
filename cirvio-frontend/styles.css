@@ -1678,6 +1678,24 @@ section {
     outline: 0;
 }
 
+.profile-reset-overlay { position: fixed; inset: 0; z-index: 500; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(37, 42, 36, .5); backdrop-filter: blur(8px); }
+.profile-reset-overlay.open { display: flex; }
+.profile-reset-dialog { width: min(460px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 26px; border: 1px solid var(--border); border-radius: 18px; background: var(--ivory); box-shadow: 0 28px 70px -30px rgba(37, 42, 36, .58); }
+.profile-reset-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 18px; }
+.profile-reset-head h2 { margin: 0 0 4px; font-family: 'Cormorant Garamond', serif; font-size: 1.8rem; line-height: 1; }
+.profile-reset-head p { margin: 0; color: #716b59; font-size: .9rem; line-height: 1.45; }
+.profile-reset-icon { display: grid; flex: 0 0 auto; width: 46px; height: 46px; place-items: center; border-radius: 50%; background: rgba(200, 117, 79, .14); }
+.profile-reset-icon svg { width: 22px; height: 22px; stroke: var(--terracotta-deep); }
+.profile-reset-dialog .field-group { margin-bottom: 13px; }
+.profile-reset-dialog input { width: 100%; min-height: 46px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; color: var(--ink); background: #fffdfa; font: inherit; }
+.profile-reset-dialog input:focus { border-color: var(--terracotta); outline: 2px solid rgba(200, 117, 79, .18); }
+.profile-reset-status { min-height: 20px; margin: 4px 0 0; color: #716b59; font-size: .86rem; line-height: 1.4; }
+.profile-reset-status.error { color: #b54e36; }
+.profile-reset-status.ok { color: #397340; }
+.profile-reset-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.profile-reset-actions .btn { flex: 1 1 140px; min-height: 44px; }
+@media (max-width: 480px) { .profile-reset-overlay { padding: 12px; } .profile-reset-dialog { padding: 22px 18px; border-radius: 16px; } .profile-reset-actions .btn { flex-basis: 100%; } }
+
 .account-action-row,
 .danger-zone {
     display: grid;

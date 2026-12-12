@@ -521,8 +521,9 @@ function loadMapPickerLibrary() {
     if (window.L) return Promise.resolve(window.L);
     if (cirvioLeafletPromise) return cirvioLeafletPromise;
     cirvioLeafletPromise = new Promise((resolve, reject) => {
-        const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(css);
-        const script = document.createElement('script'); script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        const assetBase = new URL('vendor/leaflet/', window.location.href);
+        const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('leaflet.css', assetBase).href; document.head.appendChild(css);
+        const script = document.createElement('script'); script.src = new URL('leaflet.js', assetBase).href;
         script.onload = () => window.L ? resolve(window.L) : reject(new Error('Map could not load'));
         script.onerror = () => reject(new Error('Map could not load. Check your connection and try again.'));
         document.head.appendChild(script);

@@ -36,33 +36,12 @@
     let routeData;
     let routeMap;
     let routeLayers;
-    let googleMapsKey = '';
+    let routeStreetLayer;
+    let routeLayerControl;
+    let routeTileFallbackActive = false;
 
-    async function loadGoogleMapsKey() {
-        try {
-            const config = await api('/api/admin/maps/browser-key');
-            googleMapsKey = String(config.key || '').trim();
-        } catch {
-            // Keep the open map available when Google Maps is not configured.
-            googleMapsKey = '';
-        }
-    }
-
-    function googleEmbedUrl(route, definition) {
-        if (!googleMapsKey) return '';
-        const start = mapLocation(route?.origin || definition.from);
-        const end = mapLocation(route?.destination || definition.to);
-        if (!start && !end) return '';
-        const params = new URLSearchParams({ key: googleMapsKey });
-        if (start && end) {
-            params.set('origin', start);
-            params.set('destination', end);
-            params.set('mode', 'driving');
-            return 'https://www.google.com/maps/embed/v1/directions?' + params.toString();
-        }
-        params.set('q', start || end);
-        params.set('zoom', '16');
-        return 'https://www.google.com/maps/embed/v1/place?' + params.toString();
+    function openStreetLayer(url, attribution) {
+        return window.L.tileLayer(url, { subdomains: 'abc', maxZoom: 19, crossOrigin: true, attribution });
     }
 
     function initialiseMap() {
@@ -74,12 +53,26 @@
         }
         if (loading) loading.hidden = true;
         if (!routeMap) {
-            routeMap = window.L.map(element, { zoomControl: true, attributionControl: true }).setView([20.5937, 78.9629], 5);
-            // Keep the purchase map on the same reliable tile service as the
-            // working all-users map in the admin panel.
-            window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                subdomains: 'abc', maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
-            }).addTo(routeMap);
+            routeMap = window.L.map(element, { zoomControl: false, attributionControl: true, preferCanvas: true }).setView([20.5937, 78.9629], 5);
+            // OpenStreetMap street tiles show nearby roads, shops and landmarks.
+            routeStreetLayer = openStreetLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', '&copy; OpenStreetMap contributors').addTo(routeMap);
+            routeStreetLayer.on('tileerror', () => {
+                if (routeTileFallbackActive) return;
+                routeTileFallbackActive = true;
+                const failedLayer = routeStreetLayer;
+                routeMap.removeLayer(failedLayer);
+                routeStreetLayer = openStreetLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', '&copy; OpenStreetMap France contributors').addTo(routeMap);
+                if (routeLayerControl) {
+                    routeLayerControl.removeLayer(failedLayer);
+                    routeLayerControl.addBaseLayer(routeStreetLayer, 'Street');
+                }
+            });
+            const satellite = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 19, attribution: 'Tiles &copy; Esri'
+            });
+            window.L.control.zoom({ position: 'bottomright' }).addTo(routeMap);
+            window.L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(routeMap);
+            routeLayerControl = window.L.control.layers({ Street: routeStreetLayer, Satellite: satellite }, null, { position: 'topright', collapsed: true }).addTo(routeMap);
             routeLayers = window.L.layerGroup().addTo(routeMap);
         }
         return routeMap;
@@ -96,17 +89,6 @@
 
     function renderMap(route, definition) {
         const leafletLayer = document.getElementById('purchaseRouteLeafletMap');
-        const googleLayer = document.getElementById('purchaseRouteGoogleMap');
-        const googleUrl = googleEmbedUrl(route, definition);
-        if (googleLayer && googleUrl) {
-            googleLayer.src = googleUrl;
-            googleLayer.hidden = false;
-            leafletLayer.hidden = true;
-            const loading = document.getElementById('purchaseRouteMapLoading');
-            if (loading) loading.hidden = true;
-            return;
-        }
-        if (googleLayer) { googleLayer.hidden = true; googleLayer.removeAttribute('src'); }
         leafletLayer.hidden = false;
         const map = initialiseMap();
         if (!map) return;
@@ -185,7 +167,6 @@
             if (!row) throw new Error('This purchase could not be found.');
             document.getElementById('purchaseRouteTitle').textContent = row.title || 'Purchase details';
             renderPurchaseData(row, session);
-            await loadGoogleMapsKey();
             try {
                 routeData = await api('/api/admin/orders/' + encodeURIComponent(orderId) + '/locations?productId=' + encodeURIComponent(productId || row.product?._id || row.product || ''));
                 renderPurchaseData(row, session, routeData);

@@ -24,7 +24,12 @@ function mailConfiguration() {
         host,
         port,
         secure: String(process.env.SMTP_SECURE || '').toLowerCase() === 'true' || port === 465,
-        auth: { user, pass }
+        auth: { user, pass },
+        // A provider/network failure must not leave the mobile reset dialog
+        // spinning until the frontend's general 45-second request timeout.
+        connectionTimeout: 12000,
+        greetingTimeout: 12000,
+        socketTimeout: 15000
     };
 }
 

@@ -196,6 +196,12 @@ router.get('/site-media', async (req, res) => {
 
 router.use(protect, staffOnly); // every route below is CIRVIO staff-only
 
+// Browser-restricted Google Maps keys are intended for map embeds. Restrict
+// the key to CIRVIO's web origins in Google Cloud before deploying it.
+router.get('/maps/browser-key', (req, res) => {
+    res.json({ key: String(process.env.GOOGLE_MAPS_BROWSER_KEY || '').trim() });
+});
+
 // GET /api/admin/client-origins — frontend URLs allowed by CORS
 router.get('/client-origins', async (req, res) => {
     const envOrigins = splitOrigins(process.env.CLIENT_ORIGINS || process.env.CLIENT_ORIGIN || '*');

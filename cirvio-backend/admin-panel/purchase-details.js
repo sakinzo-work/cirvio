@@ -36,6 +36,34 @@
     let routeData;
     let routeMap;
     let routeLayers;
+    let googleMapsKey = '';
+
+    async function loadGoogleMapsKey() {
+        try {
+            const config = await api('/api/admin/maps/browser-key');
+            googleMapsKey = String(config.key || '').trim();
+        } catch {
+            // Keep the open map available when Google Maps is not configured.
+            googleMapsKey = '';
+        }
+    }
+
+    function googleEmbedUrl(route, definition) {
+        if (!googleMapsKey) return '';
+        const start = mapLocation(route?.origin || definition.from);
+        const end = mapLocation(route?.destination || definition.to);
+        if (!start && !end) return '';
+        const params = new URLSearchParams({ key: googleMapsKey });
+        if (start && end) {
+            params.set('origin', start);
+            params.set('destination', end);
+            params.set('mode', 'driving');
+            return 'https://www.google.com/maps/embed/v1/directions?' + params.toString();
+        }
+        params.set('q', start || end);
+        params.set('zoom', '16');
+        return 'https://www.google.com/maps/embed/v1/place?' + params.toString();
+    }
 
     function initialiseMap() {
         const element = document.getElementById('purchaseRouteLeafletMap');
@@ -68,6 +96,17 @@
 
     function renderMap(route, definition) {
         const leafletLayer = document.getElementById('purchaseRouteLeafletMap');
+        const googleLayer = document.getElementById('purchaseRouteGoogleMap');
+        const googleUrl = googleEmbedUrl(route, definition);
+        if (googleLayer && googleUrl) {
+            googleLayer.src = googleUrl;
+            googleLayer.hidden = false;
+            leafletLayer.hidden = true;
+            const loading = document.getElementById('purchaseRouteMapLoading');
+            if (loading) loading.hidden = true;
+            return;
+        }
+        if (googleLayer) { googleLayer.hidden = true; googleLayer.removeAttribute('src'); }
         leafletLayer.hidden = false;
         const map = initialiseMap();
         if (!map) return;
@@ -146,6 +185,7 @@
             if (!row) throw new Error('This purchase could not be found.');
             document.getElementById('purchaseRouteTitle').textContent = row.title || 'Purchase details';
             renderPurchaseData(row, session);
+            await loadGoogleMapsKey();
             try {
                 routeData = await api('/api/admin/orders/' + encodeURIComponent(orderId) + '/locations?productId=' + encodeURIComponent(productId || row.product?._id || row.product || ''));
                 renderPurchaseData(row, session, routeData);

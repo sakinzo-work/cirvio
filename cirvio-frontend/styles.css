@@ -3108,7 +3108,10 @@ footer {
 
 .location-picker header strong { color: var(--olive-deep); font-size: 1.05rem; }
 .location-picker header span { margin-top: 3px; color: #787361; font-size: .8rem; }
+.location-picker-map-wrap { position: relative; min-height: 300px; }
 .location-picker-map { width: 100%; min-height: 300px; background: #e8efe1; }
+.location-picker-gps { position: absolute; z-index: 450; right: 13px; bottom: 13px; min-height: 38px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--olive-deep); background: rgba(255,253,248,.96); box-shadow: 0 4px 14px rgba(32,43,27,.18); font: inherit; font-size: .76rem; font-weight: 800; cursor: pointer; }
+.location-picker-gps:hover, .location-picker-gps:focus-visible { border-color: var(--terracotta); outline: 0; }
 .location-picker-address { min-height: 68px; padding: 12px 18px; color: #736e5e; font-size: .84rem; line-height: 1.35; }
 .location-picker-address strong { color: var(--olive-deep); }
 .location-picker-address span { margin-top: 4px; font-size: .76rem; }
@@ -3120,6 +3123,7 @@ footer {
     .location-picker { width: 100%; max-height: 94dvh; border-radius: 18px 18px 0 0; grid-template-rows: auto minmax(320px, 1fr) auto auto; }
     .location-picker header, .location-picker footer { padding: 13px 15px; }
     .location-picker footer .btn { flex: 1; padding-inline: 9px; font-size: .78rem; }
+    .location-picker-gps { right: 10px; bottom: 10px; }
 }
 
 .cd-place-btn {

@@ -365,7 +365,7 @@
                             <div class="field-row"><div class="field-group"><label for="setAddressLine2">Area / locality</label><input type="text" id="setAddressLine2" maxlength="180" autocomplete="address-line2"></div><div class="field-group"><label for="setAddressLandmark">Landmark</label><input type="text" id="setAddressLandmark" maxlength="120"></div></div>
                             <div class="field-row"><div class="field-group"><label for="setAddressCity">City</label><input type="text" id="setAddressCity" maxlength="100" autocomplete="address-level2" required></div><div class="field-group"><label for="setAddressState">State</label><input type="text" id="setAddressState" maxlength="100" autocomplete="address-level1" required></div></div>
                             <div class="field-group"><label for="setAddressPin">PIN code</label><input type="text" id="setAddressPin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="postal-code" required></div>
-                            <div class="address-location-action"><button type="button" class="btn btn-terracotta" id="chooseAddressOnMap">Choose exact location on map</button><button type="button" class="btn btn-outline" id="useCurrentLocation">Use phone GPS</button><p id="currentLocationStatus" class="form-sub" role="status" aria-live="polite">Choose a pin on the map or use phone GPS. CIRVIO fills the address, then you can review flat, building and landmark details.</p></div>
+                            <div class="address-location-action"><button type="button" class="btn btn-terracotta" id="chooseAddressOnMap">Set precise delivery pin</button><button type="button" class="btn btn-outline" id="useCurrentLocation">Use my current location</button><p id="currentLocationStatus" class="form-sub" role="status" aria-live="polite">Use your phone location or move the map pin to your entrance. CIRVIO fills the address; then confirm your flat, building and PIN code.</p></div>
                         </section>
                         <div class="field-row">
                             <div class="field-group">
@@ -971,23 +971,19 @@
                 const picked = await window.CirvioLocationPicker.open({ title: 'Choose your delivery location', initialAddress: current });
                 if (!picked) return;
                 applyProfileLocation(picked.address || {});
-                status.textContent = 'Location selected. Review the address and save your profile.';
+                status.textContent = 'Pin selected. Review your flat, building, city and PIN code, then save your profile.';
             } catch (error) { status.textContent = error.message || 'Could not open the location map. Please try again.'; }
         });
-        document.getElementById('useCurrentLocation').addEventListener('click', () => {
+        document.getElementById('useCurrentLocation').addEventListener('click', async () => {
             const status = document.getElementById('currentLocationStatus');
-            if (!navigator.geolocation) { status.textContent = 'Location is not supported in this browser. Enter your address manually.'; return; }
-            status.textContent = 'Finding your current location…';
-            navigator.geolocation.getCurrentPosition(async position => {
-                try {
-                    const result = await CirvioAPI.lookupDeliveryLocation(position.coords.latitude, position.coords.longitude);
-                    const address = result.deliveryAddress || {};
-                    applyProfileLocation(address);
-                    status.textContent = result.addressLookupUnavailable ? 'Exact GPS location saved. Add building, address and PIN code manually, then save the profile.' : 'Address found. Review the building, flat/house details and PIN code, then save the profile.';
-                } catch (error) { status.textContent = error.message || 'Could not find an address for this location. Please enter it manually.'; }
-            }, error => {
-                status.textContent = error.code === 1 ? 'Allow location access to fill your address, or enter it manually.' : 'Could not get your location. Please try again or enter it manually.';
-            }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+            status.textContent = 'Getting your current location. Allow location access when asked.';
+            try {
+                const position = await window.CirvioLocation.getDeviceLocation();
+                const result = await CirvioAPI.lookupDeliveryLocation(position.coords.latitude, position.coords.longitude);
+                const address = result.deliveryAddress || {};
+                applyProfileLocation(address);
+                status.textContent = result.addressLookupUnavailable ? 'GPS pin found. Add your building, street, city and PIN code, then save your profile.' : 'Address filled from GPS. Review your flat, building and PIN code, then save your profile.';
+            } catch (error) { status.textContent = window.CirvioLocation?.locationErrorMessage?.(error) || error.message || 'Could not get your location. Choose the pin on the map instead.'; }
         });
         document.getElementById('settingsForm').addEventListener('submit', async (e) => {
             e.preventDefault();

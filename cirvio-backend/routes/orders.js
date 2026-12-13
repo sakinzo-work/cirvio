@@ -24,6 +24,7 @@ function deliveryAddressText(address = {}) {
 }
 function validPinCode(value) { return /^\d{6}$/.test(String(value || '').trim()); }
 function exactCoordinates(latitude, longitude) {
+    if (latitude === null || latitude === undefined || String(latitude).trim() === '' || longitude === null || longitude === undefined || String(longitude).trim() === '') return null;
     const lat = Number(latitude); const lon = Number(longitude);
     return Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lon) && lon >= -180 && lon <= 180
         ? { latitude: lat, longitude: lon } : null;
@@ -49,9 +50,11 @@ async function pickupSnapshot(product) {
 }
 function requestedDelivery(body = {}) {
     const delivery = body.delivery && typeof body.delivery === 'object' ? body.delivery : {};
+    const point = exactCoordinates(delivery.latitude, delivery.longitude);
     return {
         address: String(delivery.address ?? body.deliveryAddress ?? '').trim(),
-        pinCode: String(delivery.pinCode ?? body.deliveryPinCode ?? '').trim()
+        pinCode: String(delivery.pinCode ?? body.deliveryPinCode ?? '').trim(),
+        ...(point || {})
     };
 }
 function savedDeliveryAddress(user = {}) {
@@ -59,10 +62,20 @@ function savedDeliveryAddress(user = {}) {
     const line = [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ');
     return { address: line, pinCode: String(address.pinCode || '').trim(), latitude: address.latitude, longitude: address.longitude };
 }
-function hasSavedDeliveryAddress(user = {}) {
-    const delivery = savedDeliveryAddress(user);
-    const hasExactPoint = [delivery.latitude, delivery.longitude].every(value => value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)));
-    return delivery.address.length >= 8 && /^\d{6}$/.test(delivery.pinCode) && hasExactPoint;
+function hasExactDeliveryAddress(delivery = {}) {
+    return String(delivery.address || '').trim().length >= 8 && validPinCode(delivery.pinCode) && Boolean(exactCoordinates(delivery.latitude, delivery.longitude));
+}
+function orderDeliveryAddress(body, user) {
+    const requested = requestedDelivery(body);
+    const rawDelivery = body?.delivery && typeof body.delivery === 'object' ? body.delivery : {};
+    const requestIncludesMapPin = Object.prototype.hasOwnProperty.call(rawDelivery, 'latitude') || Object.prototype.hasOwnProperty.call(rawDelivery, 'longitude');
+    if (requestIncludesMapPin) {
+        if (!hasExactDeliveryAddress(requested)) throw Object.assign(new Error('Choose a complete delivery address, 6-digit PIN code and exact map pin before continuing'), { status: 400 });
+        return requested;
+    }
+    const saved = savedDeliveryAddress(user);
+    if (!hasExactDeliveryAddress(saved)) throw Object.assign(new Error('Choose your exact delivery pin, then save your complete address and PIN code before continuing'), { status: 400 });
+    return saved;
 }
 async function priceQuote(orderItems, delivery) {
     if (!delivery.address || delivery.address.length < 8) throw Object.assign(new Error('Enter a complete delivery address with area and landmark'), { status: 400 });
@@ -84,12 +97,12 @@ async function priceQuote(orderItems, delivery) {
         });
         return { seller: shipment.seller, shipmentWeightKg: shipment.shipmentWeightKg, distanceKm: route.distanceKm, routeEstimated: Boolean(route.estimated) };
     }));
-    return calculateDelivery({
+    return { ...calculateDelivery({
         subtotal: orderItems.reduce((total, item) => total + Number(item.price || 0) * Number(item.qty || 1), 0),
         shipmentWeightKg: orderItems.reduce((total, item) => total + positiveWeight(item.shippingWeightKg) * Number(item.qty || 1), 0),
         deliveryPinCode: delivery.pinCode,
         routeSegments
-    });
+    }), destinationLatitude: delivery.latitude, destinationLongitude: delivery.longitude };
 }
 
 async function collectOrderItems(items, buyerId) {
@@ -178,8 +191,7 @@ function safeBuyerOrder(order) {
 router.post('/quote', protect, async (req, res, next) => {
     try {
         const orderItems = await collectOrderItems(req.body.items, req.user._id);
-        if (!hasSavedDeliveryAddress(req.user)) throw Object.assign(new Error('Choose your exact delivery pin, then save your complete address and PIN code before calculating delivery'), { status: 400 });
-        const delivery = savedDeliveryAddress(req.user);
+        const delivery = orderDeliveryAddress(req.body, req.user);
         const quote = await priceQuote(orderItems, delivery);
         const subtotal = orderItems.reduce((total, item) => total + item.price * item.qty, 0);
         const buyerQuote = { ...quote }; delete buyerQuote.segments;
@@ -190,7 +202,7 @@ router.post('/quote', protect, async (req, res, next) => {
     }
 });
 
-// POST /api/orders - checkout the cart. Body: { items, delivery: { address, pinCode } }
+// POST /api/orders - checkout the cart. Body: { items, delivery: { address, pinCode, latitude, longitude } }
 router.post('/', protect, async (req, res) => {
     const orderId = new mongoose.Types.ObjectId();
     const reserved = [];
@@ -202,8 +214,7 @@ router.post('/', protect, async (req, res) => {
     }
     try {
         const orderItems = await collectOrderItems(req.body.items, req.user._id);
-        if (!hasSavedDeliveryAddress(req.user)) return res.status(400).json({ message: 'Choose your exact delivery pin, then save your complete address and PIN code before placing an order' });
-        const deliveryInput = savedDeliveryAddress(req.user);
+        const deliveryInput = orderDeliveryAddress(req.body, req.user);
         const delivery = await priceQuote(orderItems, deliveryInput);
         const totalAmount = orderItems.reduce((total, item) => total + item.price * item.qty, 0);
 

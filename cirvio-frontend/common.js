@@ -643,11 +643,9 @@ function cartAdd(product) {
     }
     showToast(`Added "${product.title || 'Item'}" to cart`);
     cartOpen();
-    const savedAddress = CirvioStore.getProfile()?.deliveryAddress || {};
-    const needsExactDeliveryPoint = !usableCoordinate(savedAddress.latitude, -90, 90) || !usableCoordinate(savedAddress.longitude, -180, 180);
-    if (needsExactDeliveryPoint && localStorage.getItem('cirvio_token')) {
+    if (localStorage.getItem('cirvio_token')) {
         setTimeout(() => {
-            if (document.getElementById('cartDrawerOverlay')?.classList.contains('open') && !document.querySelector('.location-picker-overlay')) chooseBuyerDeliveryLocation();
+            if (document.getElementById('cartDrawerOverlay')?.classList.contains('open') && !document.querySelector('.location-picker-overlay, .delivery-choice-overlay')) chooseBuyerDeliveryLocation();
         }, 220);
     }
 }
@@ -675,13 +673,23 @@ let cartDeliveryQuoteState = null;
 let cartDeliveryQuoteError = null;
 let cartDeliveryQuoteTimer;
 let cartDeliveryQuoteRevision = 0;
+let cartDeliverySelection = null;
 function rupees(value) { return 'Rs ' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+function completeDeliveryAddress(address = {}) {
+    return String(address.line1 || '').trim().length >= 5 && Boolean(String(address.city || '').trim()) && Boolean(String(address.state || '').trim())
+        && /^\d{6}$/.test(String(address.pinCode || '').trim()) && usableCoordinate(address.latitude, -90, 90) && usableCoordinate(address.longitude, -180, 180);
+}
+function selectedDeliveryAddress() { return cartDeliverySelection || CirvioStore.getProfile()?.deliveryAddress || {}; }
+function deliveryAddressLabel(address = {}) { return locationText(address) || 'Saved delivery location'; }
 function currentDeliveryInput() {
-    const address = CirvioStore.getProfile()?.deliveryAddress || {};
+    const address = selectedDeliveryAddress();
     return {
         address: [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ').trim(),
         pinCode: String(address.pinCode || '').trim(),
-        hasExactPoint: usableCoordinate(address.latitude, -90, 90) && usableCoordinate(address.longitude, -180, 180)
+        latitude: usableCoordinate(address.latitude, -90, 90) ? Number(address.latitude) : null,
+        longitude: usableCoordinate(address.longitude, -180, 180) ? Number(address.longitude) : null,
+        hasExactPoint: usableCoordinate(address.latitude, -90, 90) && usableCoordinate(address.longitude, -180, 180),
+        deliveryKind: address.deliveryKind || 'home'
     };
 }
 function hasCalculatedDelivery(quote) {
@@ -851,7 +859,7 @@ function renderCartDrawer() {
     const saved = document.getElementById('cdSavedAddress');
     if (saved) {
         saved.innerHTML = address.address && /^\d{6}$/.test(address.pinCode)
-            ? `<span>${escapeHTML(address.address)}</span><button type="button" class="cd-location-btn" data-choose-delivery-location>Change</button>`
+            ? `<strong>${address.deliveryKind === 'other' ? 'Other delivery location' : 'Home location'}</strong><span>${escapeHTML(address.address)}</span><button type="button" class="cd-location-btn" data-choose-delivery-location>Change</button>`
             : '<span>Choose your exact delivery point to continue.</span><button type="button" class="cd-location-btn" data-choose-delivery-location>Choose location</button>';
         saved.querySelector('[data-choose-delivery-location]')?.addEventListener('click', chooseBuyerDeliveryLocation);
     }
@@ -859,23 +867,47 @@ function renderCartDrawer() {
     else renderDeliveryEstimate(null, 'Choose your exact delivery pin, then save your complete address and PIN code to see delivery charges.');
 }
 
+function askForDeliveryLocation(homeAddress = {}) {
+    const hasHome = completeDeliveryAddress(homeAddress);
+    return new Promise(resolve => {
+        const overlay = document.createElement('div');
+        overlay.className = 'delivery-choice-overlay';
+        const homeText = hasHome ? escapeHTML(deliveryAddressLabel(homeAddress)) : 'No complete home location is saved yet.';
+        overlay.innerHTML = `<section class="delivery-choice" role="dialog" aria-modal="true" aria-label="Choose delivery location"><button type="button" class="btn-icon delivery-choice-close" data-delivery-cancel aria-label="Close">&times;</button><span class="delivery-choice-kicker">Checkout</span><h3>Where should we deliver?</h3><p>Choose your saved home location or set another exact delivery point for this order.</p><div class="delivery-choice-options"><button type="button" class="delivery-choice-option" data-delivery-home ${hasHome ? '' : 'disabled'}><strong>Home location</strong><span>${homeText}</span></button><button type="button" class="delivery-choice-option" data-delivery-other><strong>Another location</strong><span>Use the map and place a pin at the delivery entrance.</span></button></div><button type="button" class="btn btn-outline delivery-choice-cancel" data-delivery-cancel>Cancel</button></section>`;
+        document.body.appendChild(overlay);
+        const close = value => { overlay.remove(); resolve(value); };
+        overlay.querySelector('[data-delivery-home]')?.addEventListener('click', () => close('home'));
+        overlay.querySelector('[data-delivery-other]')?.addEventListener('click', () => close('other'));
+        overlay.querySelectorAll('[data-delivery-cancel]').forEach(button => button.addEventListener('click', () => close(null)));
+        overlay.addEventListener('click', event => { if (event.target === overlay) close(null); });
+    });
+}
+
 async function chooseBuyerDeliveryLocation() {
     if (!window.CirvioLocationPicker) { showToast('Map picker is loading. Please try again.'); return; }
     try {
         const profile = CirvioStore.getProfile() || {};
-        const picked = await CirvioLocationPicker.open({ title: 'Choose delivery location', initialAddress: profile.deliveryAddress || {} });
-        if (!picked?.address) return;
-        const deliveryAddress = { ...(profile.deliveryAddress || {}), ...picked.address };
-        if (String(deliveryAddress.line1 || '').trim().length < 5 || !deliveryAddress.city || !deliveryAddress.state || !/^\d{6}$/.test(String(deliveryAddress.pinCode || ''))) {
-            showToast('Review the address and PIN code in Profile before checkout.');
-            location.href = 'profile.html#settings';
+        const homeAddress = profile.deliveryAddress || {};
+        const choice = await askForDeliveryLocation(homeAddress);
+        if (!choice) return;
+        if (choice === 'home') {
+            cartDeliverySelection = { ...homeAddress, deliveryKind: 'home' };
+            cartDeliveryQuoteState = null; cartDeliveryQuoteError = null;
+            renderCartDrawer();
+            showToast('Home delivery location selected');
             return;
         }
-        const data = await CirvioAPI.updateProfile({ deliveryAddress });
-        CirvioStore.setProfile(data.user || { ...profile, deliveryAddress });
+        const picked = await CirvioLocationPicker.open({ title: 'Choose another delivery location', initialAddress: cartDeliverySelection?.deliveryKind === 'other' ? cartDeliverySelection : homeAddress });
+        if (!picked?.address) return;
+        const deliveryAddress = { ...picked.address, deliveryKind: 'other' };
+        if (!completeDeliveryAddress(deliveryAddress)) {
+            showToast('Choose a pin with a complete address and 6-digit PIN code before checkout.');
+            return;
+        }
+        cartDeliverySelection = deliveryAddress;
         cartDeliveryQuoteState = null; cartDeliveryQuoteError = null;
         renderCartDrawer();
-        showToast('Exact delivery location saved');
+        showToast('Other delivery location selected for this order');
     } catch (error) { showToast(error.message || 'Could not save delivery location'); }
 }
 

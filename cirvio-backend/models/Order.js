@@ -34,6 +34,8 @@ const orderSchema = new mongoose.Schema(
             type: { type: String, enum: ['local', 'courier'], default: 'courier' },
             quoteStatus: { type: String, enum: ['calculated', 'needs-courier-quote'], default: 'calculated' },
             deliveryPinCode: { type: String, default: '' },
+            destinationLatitude: { type: Number, default: null },
+            destinationLongitude: { type: Number, default: null },
             originPinCodes: [{ type: String }],
             shipmentWeightKg: { type: Number, default: 0 },
             routeDistanceKm: { type: Number, default: 0 },

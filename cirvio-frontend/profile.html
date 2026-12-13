@@ -955,10 +955,17 @@
         });
 
         /* ---------- settings form ---------- */
-        const applyProfileLocation = (address = {}) => {
+        const applyProfileLocation = (address = {}, { keepEnteredPin = true } = {}) => {
             const fields = { setAddressBuilding: 'buildingName', setAddressLine1: 'line1', setAddressLine2: 'line2', setAddressLandmark: 'landmark', setAddressCity: 'city', setAddressState: 'state', setAddressPin: 'pinCode' };
-            Object.entries(fields).forEach(([id, key]) => { if (address[key]) document.getElementById(id).value = address[key]; });
+            const enteredPin = document.getElementById('setAddressPin').value.trim();
+            const incomingPin = String(address.pinCode || '').trim();
+            const keepPin = keepEnteredPin && /^\d{6}$/.test(enteredPin) && enteredPin !== incomingPin;
+            Object.entries(fields).forEach(([id, key]) => {
+                if (key === 'pinCode' && keepPin) return;
+                if (address[key]) document.getElementById(id).value = address[key];
+            });
             profileDeliveryCoordinates = { latitude: address.latitude, longitude: address.longitude, geocodedAt: address.geocodedAt || new Date().toISOString() };
+            return { keptPin: keepPin, enteredPin, incomingPin };
         };
         document.getElementById('chooseAddressOnMap').addEventListener('click', async () => {
             const status = document.getElementById('currentLocationStatus');
@@ -970,8 +977,8 @@
                 };
                 const picked = await window.CirvioLocationPicker.open({ title: 'Choose your delivery location', initialAddress: current });
                 if (!picked) return;
-                applyProfileLocation(picked.address || {});
-                status.textContent = 'Pin selected. Review your flat, building, city and PIN code, then save your profile.';
+                const result = applyProfileLocation(picked.address || {});
+                status.textContent = result.keptPin ? `Pin selected. Your entered PIN ${result.enteredPin} was kept; check it against the map before saving.` : 'Pin selected. Review your flat, building, city and PIN code, then save your profile.';
             } catch (error) { status.textContent = error.message || 'Could not open the location map. Please try again.'; }
         });
         document.getElementById('useCurrentLocation').addEventListener('click', async () => {
@@ -981,8 +988,8 @@
                 const position = await window.CirvioLocation.getDeviceLocation();
                 const result = await CirvioAPI.lookupDeliveryLocation(position.coords.latitude, position.coords.longitude);
                 const address = result.deliveryAddress || {};
-                applyProfileLocation(address);
-                status.textContent = result.addressLookupUnavailable ? 'GPS pin found. Add your building, street, city and PIN code, then save your profile.' : 'Address filled from GPS. Review your flat, building and PIN code, then save your profile.';
+                const applied = applyProfileLocation(address);
+                status.textContent = result.addressLookupUnavailable ? 'GPS pin found. Add your building, street, city and PIN code, then save your profile.' : (applied.keptPin ? `GPS pin found. Your entered PIN ${applied.enteredPin} was kept; review the address and PIN code before saving.` : 'Address filled from GPS. Review your flat, building and PIN code, then save your profile.');
             } catch (error) { status.textContent = window.CirvioLocation?.locationErrorMessage?.(error) || error.message || 'Could not get your location. Choose the pin on the map instead.'; }
         });
         document.getElementById('settingsForm').addEventListener('submit', async (e) => {

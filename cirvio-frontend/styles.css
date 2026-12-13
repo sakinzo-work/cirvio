@@ -3118,12 +3118,25 @@ footer {
 .location-picker footer { border-top: 1px solid var(--border); background: #fffdf8; }
 .location-picker footer .btn { min-height: 40px; }
 
+.delivery-choice-overlay { position: fixed; z-index: 910; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(37, 42, 36, .56); }
+.delivery-choice { position: relative; width: min(460px, 100%); padding: 25px; border: 1px solid var(--border); border-radius: 20px; background: var(--ivory); box-shadow: 0 24px 60px rgba(36, 41, 30, .28); }
+.delivery-choice-close { position: absolute; top: 14px; right: 14px; }
+.delivery-choice-kicker { color: var(--terracotta-deep); font-size: .72rem; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+.delivery-choice h3 { margin: 8px 42px 6px 0; color: var(--olive-deep); font-family: var(--font-display); font-size: 1.5rem; }
+.delivery-choice > p { margin: 0; color: var(--muted); font-size: .86rem; line-height: 1.5; }
+.delivery-choice-options { display: grid; gap: 10px; margin: 18px 0; }
+.delivery-choice-option { display: grid; gap: 5px; width: 100%; padding: 14px; border: 1px solid var(--border); border-radius: 12px; color: var(--olive-deep); background: #fffdf8; text-align: left; font: inherit; cursor: pointer; }
+.delivery-choice-option:hover:not(:disabled), .delivery-choice-option:focus-visible { border-color: var(--terracotta); background: var(--sand-light); outline: 0; }
+.delivery-choice-option:disabled { opacity: .55; cursor: not-allowed; }.delivery-choice-option strong { font-size: .9rem; }.delivery-choice-option span { color: var(--muted); font-size: .76rem; line-height: 1.4; }
+.delivery-choice-cancel { width: 100%; justify-content: center; }
+
 @media (max-width: 560px) {
     .location-picker-overlay { padding: 0; align-items: end; }
     .location-picker { width: 100%; max-height: 94dvh; border-radius: 18px 18px 0 0; grid-template-rows: auto minmax(320px, 1fr) auto auto; }
     .location-picker header, .location-picker footer { padding: 13px 15px; }
     .location-picker footer .btn { flex: 1; padding-inline: 9px; font-size: .78rem; }
     .location-picker-gps { right: 10px; bottom: 10px; }
+    .delivery-choice-overlay { align-items: end; padding: 0; }.delivery-choice { width: 100%; border-radius: 20px 20px 0 0; padding: 22px 18px calc(20px + env(safe-area-inset-bottom)); }
 }
 
 .cd-place-btn {

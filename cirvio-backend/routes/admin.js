@@ -531,7 +531,10 @@ router.get('/orders/:id/locations', async (req, res, next) => {
             latitude: item.sourcePickupLatitude,
             longitude: item.sourcePickupLongitude
         });
-        const buyer = routeLocation('Buyer delivery', buyerUser, order.deliveryAddress, order.delivery?.deliveryPinCode);
+        const buyer = routeLocation('Buyer delivery', buyerUser, order.deliveryAddress, order.delivery?.deliveryPinCode, {
+            latitude: order.delivery?.destinationLatitude,
+            longitude: order.delivery?.destinationLongitude
+        });
         const [adminToSeller, sellerToBuyer, adminToBuyer] = await Promise.all([
             staffRoute(admin, seller), staffRoute(seller, buyer), staffRoute(admin, buyer)
         ]);

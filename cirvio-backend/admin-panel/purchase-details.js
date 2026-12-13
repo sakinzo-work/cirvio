@@ -34,88 +34,22 @@
         ? `${Number(point.lat)},${Number(point.lon)}` : String(point?.address || '');
     const directionUrl = (from, to) => 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(mapLocation(from)) + '&destination=' + encodeURIComponent(mapLocation(to)) + '&travelmode=driving';
     let routeData;
-    let routeMap;
-    let routeLayers;
-    let routeStreetLayer;
-    let routeLayerControl;
-    let routeTileFallbackActive = false;
 
-    function openStreetLayer(url, attribution, maxZoom = 20) {
-        // Tile images are only displayed; asking for CORS can make public OSM
-        // tiles fail and leave the map grey in desktop/PWA browsers.
-        return window.L.tileLayer(url, { subdomains: 'abc', maxZoom, attribution });
-    }
-
-    function initialiseMap() {
-        const element = document.getElementById('purchaseRouteLeafletMap');
-        const loading = document.getElementById('purchaseRouteMapLoading');
-        if (!window.L) {
-            element.innerHTML = '<div class="purchase-route-map-fallback"><strong>Map could not load</strong><span>Use Open Maps to view this route.</span></div>';
-            return null;
-        }
-        if (loading) loading.hidden = true;
-        if (!routeMap) {
-            routeMap = window.L.map(element, { zoomControl: false, attributionControl: true, preferCanvas: true }).setView([20.5937, 78.9629], 5);
-            // Detailed free street view for roads, buildings, shops and areas.
-            routeStreetLayer = openStreetLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', '&copy; OpenStreetMap contributors &copy; CARTO').addTo(routeMap);
-            routeStreetLayer.on('tileerror', () => {
-                if (routeTileFallbackActive) return;
-                routeTileFallbackActive = true;
-                const failedLayer = routeStreetLayer;
-                routeMap.removeLayer(failedLayer);
-                routeStreetLayer = openStreetLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', '&copy; OpenStreetMap contributors', 19).addTo(routeMap);
-                if (routeLayerControl) {
-                    routeLayerControl.removeLayer(failedLayer);
-                    routeLayerControl.addBaseLayer(routeStreetLayer, 'Detailed streets');
-                }
-            });
-            const neighbourhoods = openStreetLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', '&copy; OpenStreetMap contributors', 19);
-            const satellite = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-                maxZoom: 19, attribution: 'Tiles &copy; Esri'
-            });
-            window.L.control.zoom({ position: 'bottomright' }).addTo(routeMap);
-            window.L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(routeMap);
-            routeLayerControl = window.L.control.layers({ 'Detailed streets': routeStreetLayer, OpenStreetMap: neighbourhoods, Satellite: satellite }, null, { position: 'topright', collapsed: true }).addTo(routeMap);
-            routeLayers = window.L.layerGroup().addTo(routeMap);
-        }
-        return routeMap;
-    }
-
-    function placeMarker(point, text, style) {
-        if (!point || !Number.isFinite(Number(point.lat)) || !Number.isFinite(Number(point.lon))) return null;
-        const marker = window.L.marker([Number(point.lat), Number(point.lon)], {
-            icon: window.L.divIcon({ className: 'purchase-route-marker ' + style, html: '<span></span>', iconSize: [22, 22], iconAnchor: [11, 11] })
-        }).bindTooltip(esc(text), { direction: 'top', offset: [0, -10] });
-        marker.addTo(routeLayers);
-        return marker;
+    function googleEmbedUrl(from, to) {
+        const origin = mapLocation(from);
+        const destination = mapLocation(to);
+        return 'https://www.google.com/maps?output=embed&f=d&hl=en&dirflg=d&saddr=' + encodeURIComponent(origin) + '&daddr=' + encodeURIComponent(destination);
     }
 
     function renderMap(route, definition) {
-        const leafletLayer = document.getElementById('purchaseRouteLeafletMap');
-        leafletLayer.hidden = false;
-        const map = initialiseMap();
-        if (!map) return;
-        routeLayers.clearLayers();
-        const points = Array.isArray(route?.geometry) ? route.geometry
-            .filter(point => Array.isArray(point) && Number.isFinite(Number(point[0])) && Number.isFinite(Number(point[1])))
-            .map(([lon, lat]) => [Number(lat), Number(lon)]) : [];
-        const start = route?.origin || definition.from || null;
-        const end = route?.destination || definition.to || null;
-        placeMarker(start, definition.from.label || 'Route start', 'start');
-        placeMarker(end, definition.to.label || 'Route end', 'end');
-        let bounds = [];
-        if (points.length > 1) {
-            window.L.polyline(points, { color: '#20e7ad', weight: 5, opacity: .9, lineJoin: 'round' }).addTo(routeLayers);
-            bounds = points;
-        } else {
-            [start, end].forEach(point => { if (point && Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lon))) bounds.push([Number(point.lat), Number(point.lon)]); });
-            if (bounds.length === 2) {
-                window.L.polyline(bounds, { color: '#20e7ad', weight: 4, opacity: .85, dashArray: '10 8' }).addTo(routeLayers);
-            }
+        const container = document.getElementById('purchaseRouteMap');
+        const origin = mapLocation(definition.from);
+        const destination = mapLocation(definition.to);
+        if (!origin || !destination) {
+            container.innerHTML = '<div class="purchase-route-map-fallback"><strong>Location still needed</strong><span>Save both GPS locations to display Google Maps directions.</span></div>';
+            return;
         }
-        if (bounds.length > 1) map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
-        else if (bounds.length === 1) map.setView(bounds[0], 15);
-        window.setTimeout(() => map.invalidateSize(), 0);
+        container.innerHTML = `<iframe class="purchase-route-google-map" title="${esc(definition.title)} directions in Google Maps" src="${esc(googleEmbedUrl(definition.from, definition.to))}" loading="eager" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>`;
     }
 
     const setRoute = kind => {
@@ -126,10 +60,13 @@
         };
         const route = definitions[kind] || definitions.sellerToBuyer;
         const routeInfo = routeData.routes[kind] || {};
+        const hasGoogleRoute = Boolean(mapLocation(route.from) && mapLocation(route.to));
         document.querySelectorAll('[data-route]').forEach(button => button.classList.toggle('active', button.dataset.route === kind));
-        document.getElementById('purchaseRouteCaption').textContent = route.title + ' · ' + routeText(routeInfo) + '. ' + routeHelp(routeInfo);
+        document.getElementById('purchaseRouteCaption').textContent = hasGoogleRoute
+            ? route.title + ' · Google Maps driving directions ready' + (routeInfo.available ? ' · ' + routeText(routeInfo) : '')
+            : route.title + ' · ' + routeText(routeInfo) + '. ' + routeHelp(routeInfo);
         const external = document.getElementById('purchaseRouteExternal');
-        if (!mapLocation(route.from) || !mapLocation(route.to)) {
+        if (!hasGoogleRoute) {
             renderMap(routeInfo, route);
             external.removeAttribute('href'); external.setAttribute('aria-disabled', 'true');
             document.getElementById('purchaseRouteMapNote').textContent = 'Available saved locations are shown. Set the missing pickup or delivery location to calculate the road route.';
@@ -138,11 +75,7 @@
         external.href = directionUrl(route.from, route.to);
         external.removeAttribute('aria-disabled');
         renderMap(routeInfo, route);
-        document.getElementById('purchaseRouteMapNote').textContent = routeInfo.estimated
-            ? 'The road service is temporarily unavailable, so this straight-line route is an estimate from the saved GPS pins.'
-            : routeInfo.geometry?.length > 1
-            ? 'Road route is calculated from the saved pickup and delivery addresses. Visible only to CIRVIO staff.'
-            : 'Directions are shown from saved pickup and delivery addresses. Open Maps for turn-by-turn navigation.';
+        document.getElementById('purchaseRouteMapNote').textContent = 'Google Maps displays the road-by-road driving direction from the saved GPS locations. Visible only to CIRVIO staff.';
     };
 
     function renderPurchaseData(row, session, locations = null, routeError = '') {

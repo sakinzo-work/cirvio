@@ -689,8 +689,8 @@ function getUserLocationMap() {
     if (fallback) fallback.hidden = true;
     if (!userLocationMap) {
         userLocationMap = window.L.map(mapElement, { zoomControl: true, scrollWheelZoom: true }).setView([20.5937, 78.9629], 5);
-        userLocationStreetLayer = window.L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-            subdomains: 'abc', maxZoom: 20, attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+        userLocationStreetLayer = window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            subdomains: 'abc', maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
         }).addTo(userLocationMap);
         userLocationStreetLayer.on('tileerror', () => {
             if (userLocationTileFallbackActive) return;
@@ -1058,6 +1058,11 @@ function purchaseLocationCard(label, person, location) {
 function mapsDirectionsEmbedUrl(origin, destination) {
     return 'https://www.google.com/maps?output=embed&f=d&source=s_d&saddr=' + encodeURIComponent(origin || '') + '&daddr=' + encodeURIComponent(destination || '');
 }
+function mapRoutePoint(location) {
+    const lat = Number(location?.lat);
+    const lon = Number(location?.lon);
+    return Number.isFinite(lat) && Number.isFinite(lon) ? `${lat},${lon}` : String(location?.address || '');
+}
 function setPurchaseMap(locations, routes, kind = 'sellerToBuyer') {
     const frame = document.getElementById('purchaseMapFrame');
     const link = document.getElementById('purchaseDirectionLink');
@@ -1070,15 +1075,17 @@ function setPurchaseMap(locations, routes, kind = 'sellerToBuyer') {
     };
     const selected = routeMap[kind] || routeMap.sellerToBuyer;
     document.querySelectorAll('[data-purchase-map]').forEach(button => button.classList.toggle('active', button.dataset.purchaseMap === kind));
-    if (!selected.from?.address || !selected.to?.address) {
+    const origin = mapRoutePoint(selected.from);
+    const destination = mapRoutePoint(selected.to);
+    if (!origin || !destination) {
         frame.removeAttribute('src');
         caption.textContent = selected.label + ': add the saved address and PIN code to view this map.';
         link.removeAttribute('href');
         link.setAttribute('aria-disabled', 'true');
         return;
     }
-    frame.src = mapsDirectionsEmbedUrl(selected.from.address, selected.to.address);
-    link.href = mapsDirectionsUrl(selected.from.address, selected.to.address);
+    frame.src = mapsDirectionsEmbedUrl(origin, destination);
+    link.href = mapsDirectionsUrl(origin, destination);
     link.removeAttribute('aria-disabled');
     caption.textContent = `${selected.label} · ${routeDistanceLabel(routes[kind])}. ${routeReason(routes[kind])}`;
 }

@@ -645,6 +645,10 @@ function cartTotal() {
 
 function cartAdd(product) {
     if (!product || product.id === undefined || product.id === null || product.id === '') return;
+    if (product.sellerId && currentUserId() && String(product.sellerId) === currentUserId()) {
+        showToast('This is your listing. Choose a listing from another seller to buy it.');
+        return;
+    }
     const items = CirvioStore.getCart();
     const idKey = String(product.id);
     const existing = items.find(it => String(it.id) === idKey);
@@ -654,6 +658,7 @@ function cartAdd(product) {
         title: product.title || 'Item',
         price: Number(product.price) || 0,
         img: product.img || '',
+        sellerId: product.sellerId || '',
         qty: 1
     });
     CirvioStore.setCart(items);
@@ -748,6 +753,8 @@ function renderDeliveryEstimate(quote, message = '') {
         if (cartDeliveryQuoteError?.status === 401) {
             const next = encodeURIComponent(location.pathname.split('/').pop() + location.search + location.hash);
             target.innerHTML = `<strong>Sign in again to continue</strong><span>Your saved sign-in is no longer valid. Your cart is safe.</span><a href="login.html?next=${next}">Sign in again</a>`;
+        } else if (/can't buy your own listing/i.test(message)) {
+            target.innerHTML = '<strong>This is your listing</strong><span>Remove it from your cart, then choose a listing from another seller to calculate delivery.</span>';
         } else target.textContent = message || 'Enter your full address and 6-digit PIN code to see the delivery charge.';
         return;
     }
@@ -1016,7 +1023,8 @@ document.addEventListener('click', (e) => {
         id: btn.dataset.id,
         title: btn.dataset.title,
         price: Number(btn.dataset.price || 0),
-        img: btn.dataset.img || ''
+        img: btn.dataset.img || '',
+        sellerId: btn.dataset.sellerId || ''
     });
 });
 

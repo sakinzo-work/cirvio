@@ -3,7 +3,7 @@
    App-shell precache + runtime caching so the site installs as a
    PWA and keeps working (mostly) offline.
 ============================================================ */
-const CIRVIO_CACHE = 'cirvio-cache-v45';
+const CIRVIO_CACHE = 'cirvio-cache-v46';
 
 const APP_SHELL = [
     './',

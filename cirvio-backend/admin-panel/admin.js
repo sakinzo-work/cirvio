@@ -667,8 +667,10 @@ let userLocationMap = null;
 let userLocationMarkers = null;
 let mappedUsers = [];
 let userLocationStreetLayer = null;
+let userLocationSatelliteLayer = null;
 let userLocationLayerControl = null;
 let userLocationTileFallbackActive = false;
+let selectedMapUser = null;
 
 function hasMapCoordinate(value, min, max) {
     return value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max;
@@ -710,13 +712,24 @@ function getUserLocationMap() {
         const neighbourhoods = window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             subdomains: 'abc', maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
         });
-        const satellite = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        userLocationSatelliteLayer = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
             maxZoom: 19, attribution: 'Tiles &copy; Esri'
         });
-        userLocationLayerControl = window.L.control.layers({ 'Detailed streets': userLocationStreetLayer, OpenStreetMap: neighbourhoods, Satellite: satellite }, null, { position: 'topright', collapsed: true }).addTo(userLocationMap);
+        userLocationLayerControl = window.L.control.layers({ 'Detailed streets': userLocationStreetLayer, OpenStreetMap: neighbourhoods, Satellite: userLocationSatelliteLayer }, null, { position: 'topright', collapsed: true }).addTo(userLocationMap);
     }
     setTimeout(() => userLocationMap.invalidateSize(), 0);
     return userLocationMap;
+}
+
+function setUserMapBaseLayer(style = 'street') {
+    const map = getUserLocationMap();
+    if (!map) return null;
+    const baseLayer = style === 'satellite' ? userLocationSatelliteLayer : userLocationStreetLayer;
+    [userLocationStreetLayer, userLocationSatelliteLayer].forEach(layer => {
+        if (layer && map.hasLayer(layer) && layer !== baseLayer) map.removeLayer(layer);
+    });
+    if (baseLayer && !map.hasLayer(baseLayer)) baseLayer.addTo(map);
+    return map;
 }
 
 function drawUserLocations(located, selectedUser = null) {
@@ -763,12 +776,15 @@ function focusUserLocation(user) {
     const googleMap = document.getElementById('userLocationGoogleMap');
     const fallback = document.getElementById('userLocationMapFallback');
     const status = document.getElementById('userMapStatus');
+    const stylePicker = document.getElementById('userMapStyle');
     const lat = Number(user.latitude);
     const lon = Number(user.longitude);
     if (!googleMap || !Number.isFinite(lat) || !Number.isFinite(lon)) {
         drawUserLocations(mappedUsers, user);
         return;
     }
+    selectedMapUser = user;
+    if (stylePicker) stylePicker.value = 'google';
     const src = 'https://www.google.com/maps?output=embed&hl=en&q=' + encodeURIComponent(`${lat},${lon}`) + '&z=16';
     if (googleMap.dataset.location !== src) {
         googleMap.src = src;
@@ -814,8 +830,26 @@ async function loadUserMap(options = {}) {
 }
 
 document.getElementById('showAllUserMapBtn')?.addEventListener('click', () => {
-    if (mappedUsers.length) drawUserLocations(mappedUsers);
+    const stylePicker = document.getElementById('userMapStyle');
+    const mapStyle = stylePicker?.value === 'satellite' ? 'satellite' : 'street';
+    if (stylePicker) stylePicker.value = mapStyle;
+    if (mappedUsers.length) {
+        setUserMapBaseLayer(mapStyle);
+        drawUserLocations(mappedUsers);
+    }
     else loadUserMap({ force: true }).catch(error => { document.getElementById('userMapStatus').textContent = error.message; });
+});
+document.getElementById('userMapStyle')?.addEventListener('change', event => {
+    const mapStyle = event.target.value;
+    if (mapStyle === 'google') {
+        const user = selectedMapUser || mappedUsers[0];
+        if (user) focusUserLocation(user);
+        return;
+    }
+    if (mappedUsers.length) {
+        setUserMapBaseLayer(mapStyle);
+        drawUserLocations(mappedUsers);
+    }
 });
 document.getElementById('refreshUserMapBtn')?.addEventListener('click', () => loadUserMap({ force: true }).catch(error => { document.getElementById('userMapStatus').textContent = error.message; }));
 async function toggleUserStatus(id, currentStatus) {

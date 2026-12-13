@@ -241,9 +241,9 @@
       <div class="panel-head">
         <div class="page-title">
           <span class="page-icon"><svg class="ui-icon"><use href="#icon-map"></use></svg></span>
-          <div><h2>User location map</h2><p>Shows only locations users have saved through the current-location flow. Exact addresses remain staff-only.</p></div>
+          <div><h2>User location map</h2><p>Select a user for Google Maps, or use Street and Satellite views to see every saved GPS pin together. Exact addresses remain staff-only.</p></div>
         </div>
-        <div class="page-actions"><button class="soft-btn" type="button" id="showAllUserMapBtn">All users</button><button class="soft-btn" type="button" id="refreshUserMapBtn">Refresh</button></div>
+        <div class="page-actions"><label class="map-view-select" for="userMapStyle"><span>Map view</span><select id="userMapStyle"><option value="google">Google Maps</option><option value="street">Street map</option><option value="satellite">Satellite map</option></select></label><button class="soft-btn" type="button" id="showAllUserMapBtn">All GPS pins</button><button class="soft-btn" type="button" id="refreshUserMapBtn">Refresh</button></div>
       </div>
       <div class="user-map-summary" aria-label="Location summary"><span><b id="mapUsersTotal">-</b> accounts</span><span><b id="mapUsersLocated">-</b> GPS pins</span><span><b id="mapUsersMissing">-</b> need an address</span></div>
       <div class="user-map-layout">

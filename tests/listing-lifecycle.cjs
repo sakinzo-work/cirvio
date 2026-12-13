@@ -195,6 +195,16 @@ app.use((error, request, response, next) => response.status(500).json({ message:
         assert.equal(routeDetails.routes.sellerToBuyer.distanceKm, 1.5);
         console.log('PASS Checkout validation, rollback, competing buyers and private staff route details');
 
+        const legacyPickup = listing(13, 'approved');
+        delete products.get(legacyPickup).pickupAddress;
+        delete products.get(legacyPickup).pickupPinCode;
+        delete products.get(legacyPickup).pickupLatitude;
+        delete products.get(legacyPickup).pickupLongitude;
+        const legacyQuote = await request('/api/orders/quote', users[2], { items: [{ productId: legacyPickup }], delivery: {} }, 'POST');
+        assert.equal(legacyQuote.http, 200);
+        assert.equal(legacyQuote.delivery.finalFee, 49);
+        console.log('PASS Older listings use the seller saved address for delivery quotes');
+
         const retryProduct = listing(12, 'approved');
         failNotification = true;
         const ordered = await checkout([{ productId: retryProduct }]);

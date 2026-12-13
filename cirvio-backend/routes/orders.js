@@ -1,6 +1,7 @@
 const express = require('express');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
+const User = require('../models/User');
 const { protect } = require('../middleware/auth');
 const mongoose = require('mongoose');
 const listingNotifications = require('../services/listing-notifications');
@@ -17,6 +18,35 @@ function positiveWeight(value) {
 }
 function pinForProduct(product) { return String(product.pickupPinCode || '').trim(); }
 function pickupAddressForProduct(product) { return String(product.pickupAddress || product.location || '').trim(); }
+function deliveryAddressText(address = {}) {
+    return [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state]
+        .filter(Boolean).join(', ').trim();
+}
+function validPinCode(value) { return /^\d{6}$/.test(String(value || '').trim()); }
+function exactCoordinates(latitude, longitude) {
+    const lat = Number(latitude); const lon = Number(longitude);
+    return Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lon) && lon >= -180 && lon <= 180
+        ? { latitude: lat, longitude: lon } : null;
+}
+async function pickupSnapshot(product) {
+    const listingAddress = pickupAddressForProduct(product);
+    const listingPinCode = pinForProduct(product);
+    const listingPoint = exactCoordinates(product.pickupLatitude, product.pickupLongitude);
+    // New listings always save their own pickup point. Older approved listings
+    // may predate that field, so use the seller's saved delivery address instead
+    // of blocking checkout and delivery-charge calculation.
+    if (listingAddress.length >= 8 && validPinCode(listingPinCode)) {
+        return { address: listingAddress, pinCode: listingPinCode, ...(listingPoint || {}) };
+    }
+    const seller = await User.findById(product.seller).select('deliveryAddress').lean();
+    const saved = seller?.deliveryAddress || {};
+    const savedPoint = exactCoordinates(saved.latitude, saved.longitude);
+    return {
+        address: listingAddress.length >= 8 ? listingAddress : deliveryAddressText(saved),
+        pinCode: validPinCode(listingPinCode) ? listingPinCode : String(saved.pinCode || '').trim(),
+        ...(listingPoint || savedPoint || {})
+    };
+}
 function requestedDelivery(body = {}) {
     const delivery = body.delivery && typeof body.delivery === 'object' ? body.delivery : {};
     return {
@@ -78,6 +108,7 @@ async function collectOrderItems(items, buyerId) {
         if (product.status !== 'approved') throw Object.assign(new Error(`"${product.title}" is not available for purchase`), { status: 400 });
         if (product.type === 'rent') throw Object.assign(new Error(`"${product.title}" is available for rent. Contact the owner to arrange the rental.`), { status: 400 });
         if (String(product.seller) === String(buyerId)) throw Object.assign(new Error(`You can't buy your own listing "${product.title}"`), { status: 400 });
+        const pickup = await pickupSnapshot(product);
         orderItems.push({
             product: product._id,
             seller: product.seller,
@@ -86,10 +117,10 @@ async function collectOrderItems(items, buyerId) {
             qty: 1,
             img: product.images && product.images[0] ? product.images[0] : '',
             shippingWeightKg: positiveWeight(product.shippingWeightKg),
-            sourcePinCode: pinForProduct(product),
-            sourcePickupAddress: pickupAddressForProduct(product),
-            sourcePickupLatitude: product.pickupLatitude,
-            sourcePickupLongitude: product.pickupLongitude
+            sourcePinCode: pickup.pinCode,
+            sourcePickupAddress: pickup.address,
+            sourcePickupLatitude: pickup.latitude ?? null,
+            sourcePickupLongitude: pickup.longitude ?? null
         });
     }
     return orderItems;

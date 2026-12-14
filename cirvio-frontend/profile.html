@@ -363,12 +363,15 @@
                             <div class="saved-address-cards" id="savedAddressCards" aria-live="polite"><p class="form-sub">Loading your saved addresses…</p></div>
                             <div class="field-row address-book-controls"><div class="field-group"><label for="savedAddressSelect">Saved address</label><select id="savedAddressSelect"><option value="">Loading addresses…</option></select></div><div class="field-group"><label for="setAddressLabel">Address label</label><input id="setAddressLabel" maxlength="60" placeholder="Home, Office, Hostel"></div><div class="field-group"><label for="setAddressType">Type</label><select id="setAddressType"><option value="home">Home</option><option value="office">Office</option><option value="other">Other</option></select></div></div>
                             <div class="address-book-actions"><button type="button" class="btn btn-outline" id="addAddressButton">Add new address</button><button type="button" class="btn btn-outline" id="deleteAddressButton">Delete selected</button></div>
+                            <div class="field-row"><div class="field-group"><label for="setAddressFullName">Recipient name</label><input type="text" id="setAddressFullName" maxlength="120" autocomplete="name" placeholder="Name of the person receiving the order"></div><div class="field-group"><label for="setAddressPhone">Delivery phone number</label><input type="tel" id="setAddressPhone" maxlength="20" inputmode="tel" autocomplete="tel" placeholder="10-digit mobile number"></div></div>
                             <div class="field-group"><label for="setAddressBuilding">Building / society name <span class="optional">Optional</span></label><input type="text" id="setAddressBuilding" maxlength="160" autocomplete="organization" placeholder="Building, society or campus name"></div>
+                            <div class="field-row"><div class="field-group"><label for="setAddressUnit">Flat / house / shop number</label><input type="text" id="setAddressUnit" maxlength="80" autocomplete="address-line1" placeholder="Flat, house or shop number"></div><div class="field-group"><label for="setAddressFloor">Floor <span class="optional">Optional</span></label><input type="text" id="setAddressFloor" maxlength="40" placeholder="Floor, wing or block"></div></div>
                             <div class="field-group"><label for="setAddressLine1">Flat / house number and street</label><input type="text" id="setAddressLine1" maxlength="180" autocomplete="address-line1" placeholder="Flat no., house no., street" required></div>
                             <div class="field-row"><div class="field-group"><label for="setAddressLine2">Area / locality</label><input type="text" id="setAddressLine2" maxlength="180" autocomplete="address-line2"></div><div class="field-group"><label for="setAddressLandmark">Landmark</label><input type="text" id="setAddressLandmark" maxlength="120"></div></div>
-                            <div class="field-row"><div class="field-group"><label for="setAddressCity">City</label><input type="text" id="setAddressCity" maxlength="100" autocomplete="address-level2" required></div><div class="field-group"><label for="setAddressState">State</label><input type="text" id="setAddressState" maxlength="100" autocomplete="address-level1" required></div></div>
-                            <div class="field-group"><label for="setAddressPin">PIN code</label><input type="text" id="setAddressPin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="postal-code" required><label class="check-line"><input type="checkbox" id="setAddressPinVerified"> I have checked this PIN code</label></div>
+                            <div class="field-row"><div class="field-group"><label for="setAddressCity">City</label><input type="text" id="setAddressCity" maxlength="100" autocomplete="address-level2" required></div><div class="field-group"><label for="setAddressDistrict">District <span class="optional">Optional</span></label><input type="text" id="setAddressDistrict" maxlength="100" autocomplete="address-level2"></div><div class="field-group"><label for="setAddressState">State</label><input type="text" id="setAddressState" maxlength="100" autocomplete="address-level1" required></div></div>
+                            <div class="field-row"><div class="field-group"><label for="setAddressPin">PIN code</label><input type="text" id="setAddressPin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="postal-code" required><label class="check-line"><input type="checkbox" id="setAddressPinVerified"> I have checked this PIN code</label></div><div class="field-group"><label for="setAddressCountry">Country</label><input type="text" id="setAddressCountry" maxlength="80" value="India" autocomplete="country-name"></div></div>
                             <div class="address-location-action"><button type="button" class="btn btn-terracotta" id="chooseAddressOnMap">Set precise delivery pin</button><button type="button" class="btn btn-outline" id="useCurrentLocation">Use my current location</button><p id="currentLocationStatus" class="form-sub" role="status" aria-live="polite">Use your phone location or move the map pin to your entrance. CIRVIO fills the address; then confirm your flat, building and PIN code.</p></div>
+                            <label class="check-line"><input type="checkbox" id="setAddressDefault" checked> Use as my default checkout address</label><label class="check-line"><input type="checkbox" id="setAddressSellerPickup"> Also save this as a seller pickup address</label>
                         </section>
                         <div class="field-row">
                             <div class="field-group">
@@ -543,9 +546,11 @@
         }
 
         function populateAddressForm(address = {}) {
-            const fields = { setAddressLabel: 'label', setAddressType: 'addressType', setAddressBuilding: 'buildingName', setAddressLine1: 'line1', setAddressLine2: 'line2', setAddressLandmark: 'landmark', setAddressCity: 'city', setAddressState: 'state', setAddressPin: 'pinCode' };
-            Object.entries(fields).forEach(([id, key]) => { const element = document.getElementById(id); if (element) element.value = address[key] || (key === 'addressType' ? 'home' : ''); });
+            const fields = { setAddressLabel: 'label', setAddressType: 'addressType', setAddressFullName: 'fullName', setAddressPhone: 'phone', setAddressBuilding: 'buildingName', setAddressUnit: 'unit', setAddressFloor: 'floor', setAddressLine1: 'line1', setAddressLine2: 'line2', setAddressLandmark: 'landmark', setAddressCity: 'city', setAddressDistrict: 'district', setAddressState: 'state', setAddressPin: 'pinCode', setAddressCountry: 'country' };
+            Object.entries(fields).forEach(([id, key]) => { const element = document.getElementById(id); if (element) element.value = address[key] || (key === 'addressType' ? 'home' : key === 'country' ? 'India' : ''); });
             document.getElementById('setAddressPinVerified').checked = Boolean(address.pinCodeVerified);
+            document.getElementById('setAddressDefault').checked = address.isDefault !== false;
+            document.getElementById('setAddressSellerPickup').checked = false;
             profileDeliveryCoordinates = Number.isFinite(Number(address.latitude)) && Number.isFinite(Number(address.longitude)) ? { latitude: Number(address.latitude), longitude: Number(address.longitude), geocodedAt: address.geocodedAt || new Date().toISOString() } : null;
         }
         function renderAddressSelect() {
@@ -579,7 +584,7 @@
         }
         function clearAddressForm() {
             activeProfileAddressId = ''; profileDeliveryCoordinates = null;
-            populateAddressForm({ label: 'Home', addressType: 'home' }); renderAddressSelect();
+            populateAddressForm({ label: 'Home', addressType: 'home', fullName: CirvioStore.getProfile()?.name || '', phone: CirvioStore.getProfile()?.phone || '', country: 'India', isDefault: profileAddresses.length === 0 }); renderAddressSelect();
             document.getElementById('currentLocationStatus').textContent = 'Use GPS or set an exact pin, then complete and save this new address.';
         }
 
@@ -1002,7 +1007,7 @@
 
         /* ---------- settings form ---------- */
         const applyProfileLocation = (address = {}, { keepEnteredPin = true } = {}) => {
-            const fields = { setAddressBuilding: 'buildingName', setAddressLine1: 'line1', setAddressLine2: 'line2', setAddressLandmark: 'landmark', setAddressCity: 'city', setAddressState: 'state', setAddressPin: 'pinCode' };
+            const fields = { setAddressBuilding: 'buildingName', setAddressLine1: 'line1', setAddressLine2: 'line2', setAddressLandmark: 'landmark', setAddressCity: 'city', setAddressDistrict: 'district', setAddressState: 'state', setAddressCountry: 'country', setAddressPin: 'pinCode' };
             const enteredPin = document.getElementById('setAddressPin').value.trim();
             const incomingPin = String(address.pinCode || '').trim();
             // GPS / reverse-geocoder PINs are suggestions only. A PIN the user has
@@ -1031,8 +1036,7 @@
             try {
                 const current = {
                     buildingName: document.getElementById('setAddressBuilding').value.trim(), line1: document.getElementById('setAddressLine1').value.trim(),
-                    line2: document.getElementById('setAddressLine2').value.trim(), landmark: document.getElementById('setAddressLandmark').value.trim(),
-                    city: document.getElementById('setAddressCity').value.trim(), state: document.getElementById('setAddressState').value.trim(), pinCode: document.getElementById('setAddressPin').value.trim(), ...(profileDeliveryCoordinates || {})
+                    line2: document.getElementById('setAddressLine2').value.trim(), landmark: document.getElementById('setAddressLandmark').value.trim(), city: document.getElementById('setAddressCity').value.trim(), district: document.getElementById('setAddressDistrict').value.trim(), state: document.getElementById('setAddressState').value.trim(), country: document.getElementById('setAddressCountry').value.trim(), pinCode: document.getElementById('setAddressPin').value.trim(), ...(profileDeliveryCoordinates || {})
                 };
                 const picked = await window.CirvioLocationPicker.open({ title: 'Choose your delivery location', initialAddress: current });
                 if (!picked) return;
@@ -1043,7 +1047,7 @@
         document.getElementById('useCurrentLocation').addEventListener('click', async () => {
             const status = document.getElementById('currentLocationStatus');
             try {
-                const current = { buildingName: document.getElementById('setAddressBuilding').value.trim(), line1: document.getElementById('setAddressLine1').value.trim(), line2: document.getElementById('setAddressLine2').value.trim(), landmark: document.getElementById('setAddressLandmark').value.trim(), city: document.getElementById('setAddressCity').value.trim(), state: document.getElementById('setAddressState').value.trim(), pinCode: document.getElementById('setAddressPin').value.trim(), ...(profileDeliveryCoordinates || {}) };
+                const current = { buildingName: document.getElementById('setAddressBuilding').value.trim(), line1: document.getElementById('setAddressLine1').value.trim(), line2: document.getElementById('setAddressLine2').value.trim(), landmark: document.getElementById('setAddressLandmark').value.trim(), city: document.getElementById('setAddressCity').value.trim(), district: document.getElementById('setAddressDistrict').value.trim(), state: document.getElementById('setAddressState').value.trim(), country: document.getElementById('setAddressCountry').value.trim(), pinCode: document.getElementById('setAddressPin').value.trim(), ...(profileDeliveryCoordinates || {}) };
                 const picked = await window.CirvioLocationPicker.open({ title: 'Confirm your current delivery location', initialAddress: current, locateOnOpen: true });
                 if (!picked) return;
                 const applied = applyProfileLocation(picked.address || {});
@@ -1060,31 +1064,35 @@
             p.email = document.getElementById('setEmail').value.trim();
             p.phone = document.getElementById('setPhone').value.trim();
             p.deliveryAddress = {
-                buildingName: document.getElementById('setAddressBuilding').value.trim(),
-                line1: document.getElementById('setAddressLine1').value.trim(),
-                line2: document.getElementById('setAddressLine2').value.trim(),
-                landmark: document.getElementById('setAddressLandmark').value.trim(),
-                city: document.getElementById('setAddressCity').value.trim(),
-                state: document.getElementById('setAddressState').value.trim(),
-                pinCode: document.getElementById('setAddressPin').value.trim(),
-                ...(profileDeliveryCoordinates || {})
+                buildingName: document.getElementById('setAddressBuilding').value.trim(), unit: document.getElementById('setAddressUnit').value.trim(), floor: document.getElementById('setAddressFloor').value.trim(),
+                line1: document.getElementById('setAddressLine1').value.trim(), line2: document.getElementById('setAddressLine2').value.trim(), landmark: document.getElementById('setAddressLandmark').value.trim(),
+                city: document.getElementById('setAddressCity').value.trim(), district: document.getElementById('setAddressDistrict').value.trim(), state: document.getElementById('setAddressState').value.trim(), country: document.getElementById('setAddressCountry').value.trim() || 'India', pinCode: document.getElementById('setAddressPin').value.trim(), ...(profileDeliveryCoordinates || {})
             };
             if (p.deliveryAddress.line1.length < 5 || !p.deliveryAddress.city || !p.deliveryAddress.state || !/^\d{6}$/.test(p.deliveryAddress.pinCode)) { showToast('Enter your complete delivery address and 6-digit PIN code'); return; }
-            CirvioStore.setProfile(p);
+            if (!Number.isFinite(Number(p.deliveryAddress.latitude)) || !Number.isFinite(Number(p.deliveryAddress.longitude))) { showToast('Set the exact delivery pin on the map before saving.'); return; }
             try {
                 if (window.CirvioAPI?.createAddress) {
-                    const addressPayload = { ...p.deliveryAddress, kind: 'buyer', label: document.getElementById('setAddressLabel').value.trim() || 'Home', addressType: document.getElementById('setAddressType').value, pinCodeSource: document.getElementById('setAddressPinVerified').checked ? 'verified_manual' : 'manual_entry', pinCodeVerified: document.getElementById('setAddressPinVerified').checked, isDefault: true };
+                    const addressPayload = { ...p.deliveryAddress, kind: 'buyer', label: document.getElementById('setAddressLabel').value.trim() || 'Home', addressType: document.getElementById('setAddressType').value, fullName: document.getElementById('setAddressFullName').value.trim() || p.name, phone: document.getElementById('setAddressPhone').value.trim() || p.phone, pinCodeSource: document.getElementById('setAddressPinVerified').checked ? 'verified_manual' : 'manual_entry', pinCodeVerified: document.getElementById('setAddressPinVerified').checked, isDefault: !activeProfileAddressId && document.getElementById('setAddressDefault').checked };
+                    await CirvioAPI.validateAddress(addressPayload);
                     const saved = activeProfileAddressId ? await CirvioAPI.updateAddress(activeProfileAddressId, addressPayload) : await CirvioAPI.createAddress(addressPayload);
                     activeProfileAddressId = String(saved.address?._id || saved.address?.id || activeProfileAddressId);
-                    if (activeProfileAddressId) await CirvioAPI.setDefaultAddress(activeProfileAddressId);
+                    if (activeProfileAddressId && document.getElementById('setAddressDefault').checked) await CirvioAPI.setDefaultAddress(activeProfileAddressId);
+                    if (document.getElementById('setAddressSellerPickup').checked) {
+                        const sellerAddresses = (await CirvioAPI.addresses('seller')).addresses || [];
+                        const existingPickup = sellerAddresses.find(address => String(address.pinCode) === addressPayload.pinCode && Number(address.latitude) === Number(addressPayload.latitude) && Number(address.longitude) === Number(addressPayload.longitude));
+                        const pickupPayload = { ...addressPayload, kind: 'seller', label: addressPayload.label === 'Home' ? 'Pickup address' : addressPayload.label, addressType: 'pickup', isDefault: !sellerAddresses.length };
+                        if (existingPickup?._id || existingPickup?.id) await CirvioAPI.updateAddress(existingPickup._id || existingPickup.id, pickupPayload);
+                        else await CirvioAPI.createAddress(pickupPayload);
+                    }
                 }
                 if (window.CirvioAPI) await CirvioAPI.updateProfile(p);
+                CirvioStore.setProfile(p);
                 loadProfileHeader();
                 await loadAddressBook({ keepCurrent: true });
-                showToast('Profile updated');
+                showToast(document.getElementById('setAddressSellerPickup').checked ? 'Address and pickup location saved' : 'Address saved');
             } catch (err) {
                 loadProfileHeader();
-                showToast(err.message || 'Profile saved on this device');
+                showToast(err.message || 'Could not save the address');
             }
         });
 

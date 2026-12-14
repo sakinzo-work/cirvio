@@ -315,6 +315,11 @@
 
                         <div class="field-row">
                             <div class="field-group">
+                                <label for="pickupAddressSelect">Saved pickup location</label>
+                                <select id="pickupAddressSelect"><option value="">Loading saved pickup locations…</option></select>
+                                <div class="hint">Select a saved seller pickup location, or choose a different exact pin below.</div>
+                            </div>
+                            <div class="field-group">
                                 <label for="itemLoc">Seller pickup address</label>
                                 <textarea id="itemLoc" placeholder="Full pickup address, building, area and landmark" required></textarea>
                                 <div class="pickup-map-action"><button type="button" class="btn btn-outline btn-sm" id="choosePickupLocation">Set precise pickup pin</button><span id="pickupLocationStatus">Use your current location or move the pin to the building entrance.</span></div>
@@ -464,6 +469,8 @@
         let photoFiles = [];
         let photoMeta = [];
         let pickupCoordinates = null;
+        let pickupAddressId = '';
+        let sellerPickupAddresses = [];
         const PLACEHOLDER_IMG = window.CIRVIO_PLACEHOLDER_IMAGE;
 
         function getSellerName() {
@@ -707,23 +714,50 @@
         if (/^\d{6}$/.test(String(savedDeliveryAddress.pinCode || ''))) document.getElementById('itemPickupPinCode').value = savedDeliveryAddress.pinCode;
         const hasSavedCoordinates = value => value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value));
         if (hasSavedCoordinates(savedDeliveryAddress.latitude) && hasSavedCoordinates(savedDeliveryAddress.longitude)) pickupCoordinates = { pickupLatitude: Number(savedDeliveryAddress.latitude), pickupLongitude: Number(savedDeliveryAddress.longitude) };
+        function pickupAddressText(address = {}) { return [address.buildingName, address.unit, address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', '); }
+        function applyPickupAddress(address = {}) {
+            const text = pickupAddressText(address);
+            if (text) document.getElementById('itemLoc').value = text;
+            if (/^\d{6}$/.test(String(address.pinCode || ''))) document.getElementById('itemPickupPinCode').value = address.pinCode;
+            if (hasSavedCoordinates(address.latitude) && hasSavedCoordinates(address.longitude)) pickupCoordinates = { pickupLatitude: Number(address.latitude), pickupLongitude: Number(address.longitude) };
+            pickupAddressId = String(address._id || address.id || '');
+            document.getElementById('pickupLocationStatus').textContent = pickupAddressId ? 'Saved pickup location selected. This exact pin will be used for delivery calculation.' : 'Exact pickup pin selected. Review the address and PIN code.';
+            updatePreview();
+        }
+        async function loadSellerPickupAddresses() {
+            const select = document.getElementById('pickupAddressSelect');
+            try {
+                sellerPickupAddresses = (await CirvioAPI.addresses('seller')).addresses || [];
+                select.innerHTML = '<option value="">Choose a saved pickup location</option>' + sellerPickupAddresses.map(address => `<option value="${escapeHTML(address._id || address.id)}">${escapeHTML(address.label || 'Pickup')} · ${escapeHTML([address.line1, address.city, address.pinCode].filter(Boolean).join(', '))}</option>`).join('');
+                const defaultPickup = sellerPickupAddresses.find(address => address.isDefault) || sellerPickupAddresses[0];
+                if (defaultPickup) { select.value = String(defaultPickup._id || defaultPickup.id); applyPickupAddress(defaultPickup); }
+            } catch (error) {
+                select.innerHTML = '<option value="">No saved seller pickup location</option>';
+                document.getElementById('pickupLocationStatus').textContent = 'Set an exact pickup pin below. You can save it in Profile for future listings.';
+            }
+        }
+        document.getElementById('pickupAddressSelect').addEventListener('change', event => {
+            const address = sellerPickupAddresses.find(item => String(item._id || item.id) === event.target.value);
+            if (address) applyPickupAddress(address);
+            else pickupAddressId = '';
+        });
+        document.getElementById('itemLoc').addEventListener('input', () => { pickupAddressId = ''; document.getElementById('pickupAddressSelect').value = ''; });
+        document.getElementById('itemPickupPinCode').addEventListener('input', () => { pickupAddressId = ''; document.getElementById('pickupAddressSelect').value = ''; });
         document.getElementById('choosePickupLocation').addEventListener('click', async () => {
             if (!window.CirvioLocationPicker) { showToast('Map picker is loading. Please try again.'); return; }
             try {
                 const selected = await CirvioLocationPicker.open({ title: 'Choose seller pickup location', initialAddress: savedDeliveryAddress });
                 if (!selected) return;
                 const address = selected.address || {};
-                const text = [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state].filter(Boolean).join(', ');
-                if (text) document.getElementById('itemLoc').value = text;
-                if (/^\d{6}$/.test(String(address.pinCode || ''))) document.getElementById('itemPickupPinCode').value = address.pinCode;
-                if (hasSavedCoordinates(address.latitude) && hasSavedCoordinates(address.longitude)) {
-                    pickupCoordinates = { pickupLatitude: Number(address.latitude), pickupLongitude: Number(address.longitude) };
-                }
+                applyPickupAddress(address);
+                pickupAddressId = '';
+                document.getElementById('pickupAddressSelect').value = '';
                 document.getElementById('itemLoc').closest('.field-group').classList.remove('invalid');
                 document.getElementById('pickupLocationStatus').textContent = 'Exact pickup pin selected. Review the address and PIN code.';
                 updatePreview();
             } catch (error) { showToast(error.message || 'Could not choose pickup location'); }
         });
+        loadSellerPickupAddresses();
         updatePreview();
 
         /* ---------- validation + submit ---------- */
@@ -751,6 +785,7 @@
                 desc: document.getElementById('itemDesc').value.trim(),
                 loc: document.getElementById('itemLoc').value.trim(),
                 pickupPinCode: document.getElementById('itemPickupPinCode').value.trim(),
+                pickupAddressId,
                 ...pickupCoordinates,
                 shippingWeightKg: Number(document.getElementById('itemShippingWeight').value) || 0,
                 college: document.getElementById('itemCollege').value.trim(),
@@ -837,6 +872,7 @@
                 desc: document.getElementById('itemDesc').value.trim(),
                 loc: document.getElementById('itemLoc').value.trim(),
                 pickupPinCode: document.getElementById('itemPickupPinCode').value.trim(),
+                pickupAddressId,
                 ...pickupCoordinates,
                 shippingWeightKg: Number(document.getElementById('itemShippingWeight').value) || 0,
                 college: document.getElementById('itemCollege').value.trim(),
@@ -876,6 +912,7 @@
                 pickupPinCode: listing.pickupPinCode,
                 pickupLatitude: listing.pickupLatitude,
                 pickupLongitude: listing.pickupLongitude,
+                pickupAddressId: listing.pickupAddressId || undefined,
                 shippingWeightKg: listing.shippingWeightKg,
                 college: listing.college,
                 images: photos

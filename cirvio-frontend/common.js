@@ -740,6 +740,7 @@ function currentDeliveryInput() {
         latitude: usableCoordinate(address.latitude, -90, 90) ? Number(address.latitude) : null,
         longitude: usableCoordinate(address.longitude, -180, 180) ? Number(address.longitude) : null,
         hasExactPoint: usableCoordinate(address.latitude, -90, 90) && usableCoordinate(address.longitude, -180, 180),
+        label: String(address.label || '').trim(),
         deliveryKind: address.deliveryKind || 'home'
     };
 }

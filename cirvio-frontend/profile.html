@@ -1005,7 +1005,9 @@
             const fields = { setAddressBuilding: 'buildingName', setAddressLine1: 'line1', setAddressLine2: 'line2', setAddressLandmark: 'landmark', setAddressCity: 'city', setAddressState: 'state', setAddressPin: 'pinCode' };
             const enteredPin = document.getElementById('setAddressPin').value.trim();
             const incomingPin = String(address.pinCode || '').trim();
-            const keepPin = keepEnteredPin && document.getElementById('setAddressPinVerified').checked && /^\d{6}$/.test(enteredPin) && enteredPin !== incomingPin;
+            // GPS / reverse-geocoder PINs are suggestions only. A PIN the user has
+            // already entered stays in the form until they deliberately change it.
+            const keepPin = keepEnteredPin && /^\d{6}$/.test(enteredPin) && enteredPin !== incomingPin;
             Object.entries(fields).forEach(([id, key]) => {
                 if (key === 'pinCode' && keepPin) return;
                 if (address[key]) document.getElementById(id).value = address[key];

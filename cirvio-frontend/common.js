@@ -591,7 +591,7 @@ window.CirvioLocationPicker = {
                     const incomplete = result.addressLookupUnavailable || !selected.line1 || !selected.city || !selected.state || !/^\d{6}$/.test(String(selected.pinCode || ''));
                     const enteredPin = String(initialAddress.pinCode || '').trim();
                     const pinSuggestion = /^\d{6}$/.test(enteredPin) && selected.pinCode && selected.pinCode !== enteredPin
-                        ? ` GPS suggests PIN ${escapeHTML(selected.pinCode)}; your entered PIN ${escapeHTML(enteredPin)} will stay until you change it.` : '';
+                        ? ` GPS suggests PIN ${escapeHTML(selected.pinCode)}. Keep your entered PIN ${escapeHTML(enteredPin)} unless you have confirmed the suggested PIN.` : '';
                     status.innerHTML = `<strong>${text ? escapeHTML(text) : 'Exact pin selected'}</strong><span>${incomplete ? 'Pin saved. Add the missing building, street, city or PIN code before saving your address.' : 'Address filled from the selected pin. Check your flat, building and landmark before saving.'}${pinSuggestion}</span>`;
                     save.disabled = false;
                 } catch (error) {

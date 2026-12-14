@@ -98,13 +98,17 @@ async function routeDistanceKm(details) {
 function normaliseGeocoderAddress(result = {}, latitude, longitude) {
     const address = result?.address || {};
     const firstText = (...values) => values.map(tidy).find(Boolean) || '';
+    const placeholderText = value => /(^|[\s,])(xyz|test|unknown|unnamed)(?=$|[\s,])/i.test(tidy(value));
     const buildingName = firstText(address.house_name, result?.namedetails?.name, address.building === 'yes' ? '' : address.building, address.amenity === 'yes' ? '' : address.amenity);
-    const line1 = [address.house_number, address.road || address.pedestrian || address.footway || address.residential].filter(Boolean).join(', ') || firstText(buildingName, address.neighbourhood, result?.display_name?.split(',')?.[0]);
+    const rawLine1 = [address.house_number, address.road || address.pedestrian || address.footway || address.residential].filter(Boolean).join(', ') || firstText(buildingName, address.neighbourhood, result?.display_name?.split(',')?.[0]);
+    // Community map data can contain temporary names such as "xyz". Never copy
+    // those into a user's saved address; leave the field for manual confirmation.
+    const line1 = placeholderText(rawLine1) ? '' : rawLine1;
     const city = address.city || address.town || address.village || address.municipality || address.county || '';
     const state = address.state || address.state_district || '';
     const pinCode = String(address.postcode || '').match(/\d{6}/)?.[0] || '';
     return {
-        buildingName, line1, line2: firstText(address.suburb, address.neighbourhood, address.quarter, address.city_district),
+        buildingName: placeholderText(buildingName) ? '' : buildingName, line1, line2: firstText(address.suburb, address.neighbourhood, address.quarter, address.city_district),
         landmark: firstText(address.amenity === 'yes' ? '' : address.amenity, address.shop, address.tourism, address.railway, address.bus_stop),
         city: String(city).trim(), district: String(address.state_district || address.county || '').trim(), state: String(state).trim(), country: String(address.country || 'India').trim(), pinCode,
         latitude: Number(latitude), longitude: Number(longitude), geocodedAt: new Date()
@@ -121,7 +125,8 @@ async function searchLocations(query, { limit = 5 } = {}) {
     return results
         .filter(item => validCoordinate(item?.lat) && validCoordinate(item?.lon))
         .map(item => ({ ...normaliseGeocoderAddress(item, item.lat, item.lon), displayName: tidy(item.display_name) }))
-        .filter(item => item.line1 || item.displayName);
+        .filter(item => item.line1 || item.displayName)
+        .filter(item => !/(^|[\s,])(xyz|test|unknown|unnamed)(?=$|[\s,])/i.test(item.displayName));
 }
 
 async function reverseGeocodeLocation(latitude, longitude) {

@@ -95,6 +95,35 @@ async function routeDistanceKm(details) {
     return (await routeDetails(details)).distanceKm;
 }
 
+function normaliseGeocoderAddress(result = {}, latitude, longitude) {
+    const address = result?.address || {};
+    const firstText = (...values) => values.map(tidy).find(Boolean) || '';
+    const buildingName = firstText(address.house_name, result?.namedetails?.name, address.building === 'yes' ? '' : address.building, address.amenity === 'yes' ? '' : address.amenity);
+    const line1 = [address.house_number, address.road || address.pedestrian || address.footway || address.residential].filter(Boolean).join(', ') || firstText(buildingName, address.neighbourhood, result?.display_name?.split(',')?.[0]);
+    const city = address.city || address.town || address.village || address.municipality || address.county || '';
+    const state = address.state || address.state_district || '';
+    const pinCode = String(address.postcode || '').match(/\d{6}/)?.[0] || '';
+    return {
+        buildingName, line1, line2: firstText(address.suburb, address.neighbourhood, address.quarter, address.city_district),
+        landmark: firstText(address.amenity === 'yes' ? '' : address.amenity, address.shop, address.tourism, address.railway, address.bus_stop),
+        city: String(city).trim(), district: String(address.state_district || address.county || '').trim(), state: String(state).trim(), country: String(address.country || 'India').trim(), pinCode,
+        latitude: Number(latitude), longitude: Number(longitude), geocodedAt: new Date()
+    };
+}
+
+async function searchLocations(query, { limit = 5 } = {}) {
+    const search = tidy(query);
+    if (search.length < 3) throw createDeliveryError('Enter at least 3 characters to search for a building, area or PIN code.');
+    const endpoint = String(process.env.DELIVERY_GEOCODER_URL || 'https://nominatim.openstreetmap.org/search').replace(/\/$/, '');
+    const params = new URLSearchParams({ format: 'jsonv2', addressdetails: '1', namedetails: '1', limit: String(Math.min(Math.max(Number(limit) || 5, 1), 8)), countrycodes: 'in', q: `${search}, India` });
+    const results = await requestJson(`${endpoint}?${params.toString()}`, { headers: { Accept: 'application/json', 'User-Agent': process.env.DELIVERY_USER_AGENT || 'CIRVIO delivery calculator' } });
+    if (!Array.isArray(results)) return [];
+    return results
+        .filter(item => validCoordinate(item?.lat) && validCoordinate(item?.lon))
+        .map(item => ({ ...normaliseGeocoderAddress(item, item.lat, item.lon), displayName: tidy(item.display_name) }))
+        .filter(item => item.line1 || item.displayName);
+}
+
 async function reverseGeocodeLocation(latitude, longitude) {
     const lat = Number(latitude);
     const lon = Number(longitude);
@@ -104,19 +133,9 @@ async function reverseGeocodeLocation(latitude, longitude) {
     const endpoint = String(process.env.DELIVERY_REVERSE_GEOCODER_URL || 'https://nominatim.openstreetmap.org/reverse').replace(/\/$/, '');
     const params = new URLSearchParams({ format: 'jsonv2', addressdetails: '1', namedetails: '1', zoom: '18', lat: String(lat), lon: String(lon) });
     const result = await requestJson(`${endpoint}?${params.toString()}`, { headers: { Accept: 'application/json', 'User-Agent': process.env.DELIVERY_USER_AGENT || 'CIRVIO delivery calculator' } });
-    const address = result?.address || {};
-    const firstText = (...values) => values.map(tidy).find(Boolean) || '';
-    const buildingName = firstText(address.house_name, result?.namedetails?.name, address.building === 'yes' ? '' : address.building, address.amenity === 'yes' ? '' : address.amenity);
-    const line1 = [address.house_number, address.road || address.pedestrian || address.footway || address.residential].filter(Boolean).join(', ') || firstText(buildingName, address.neighbourhood, result?.display_name?.split(',')?.[0]);
-    const city = address.city || address.town || address.village || address.municipality || address.county || '';
-    const state = address.state || address.state_district || '';
-    const pinCode = String(address.postcode || '').match(/\d{6}/)?.[0] || '';
-    if (!line1) throw createDeliveryError('We could not identify an address for this location. Please enter it manually.');
-    return {
-        buildingName, line1, line2: firstText(address.suburb, address.neighbourhood, address.quarter, address.city_district),
-        landmark: firstText(address.amenity === 'yes' ? '' : address.amenity, address.shop, address.tourism, address.railway, address.bus_stop), city: String(city).trim(), state: String(state).trim(), pinCode,
-        latitude: lat, longitude: lon, geocodedAt: new Date()
-    };
+    const deliveryAddress = normaliseGeocoderAddress(result, lat, lon);
+    if (!deliveryAddress.line1) throw createDeliveryError('We could not identify an address for this location. Please enter it manually.');
+    return deliveryAddress;
 }
 
-module.exports = { routeDistanceKm, routeDetails, geocodeAddress, reverseGeocodeLocation };
+module.exports = { routeDistanceKm, routeDetails, geocodeAddress, reverseGeocodeLocation, searchLocations };

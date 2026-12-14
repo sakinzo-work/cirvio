@@ -7,7 +7,7 @@ const Product = require('../models/Product');
 const Notification = require('../models/Notification');
 const { protect } = require('../middleware/auth');
 const { normalizeEducationProfile, normalizeInterests } = require('../services/listing-categories');
-const { reverseGeocodeLocation } = require('../services/delivery-distance');
+const { reverseGeocodeLocation, searchLocations } = require('../services/delivery-distance');
 const push = require('../services/message-notifications');
 const { sendPasswordResetOtp } = require('../services/password-reset-email');
 
@@ -392,6 +392,16 @@ router.post('/me/delivery-location', protect, async (req, res) => {
             deliveryAddress: { buildingName: '', line1: '', line2: '', landmark: '', city: '', state: '', pinCode: '', latitude, longitude, geocodedAt: new Date() },
             addressLookupUnavailable: true
         });
+    }
+});
+
+// GET /api/auth/me/location-search?q=building, area or PIN — address suggestions for map selection.
+router.get('/me/location-search', protect, async (req, res) => {
+    try {
+        const results = await searchLocations(req.query.q);
+        res.json({ results });
+    } catch (err) {
+        res.status(err.status || 503).json({ message: err.message || 'Location search is unavailable. Please try again.' });
     }
 });
 

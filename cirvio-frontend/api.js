@@ -281,6 +281,10 @@ const CirvioAPI = {
             method: 'POST', body: JSON.stringify({ latitude, longitude })
         });
     },
+    async searchLocations(query) {
+        await this.ensureSession();
+        return this.request('/api/auth/me/location-search?q=' + encodeURIComponent(String(query || '').trim()));
+    },
     async updatePreferences(education, interests, deliveryAddress) {
         await this.ensureSession();
         const data = await this.request('/api/auth/me/preferences', {

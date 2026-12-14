@@ -556,15 +556,15 @@ window.CirvioLocationPicker = {
         return new Promise((resolve) => {
             const overlay = document.createElement('div');
             overlay.className = 'location-picker-overlay';
-            overlay.innerHTML = `<section class="location-picker" role="dialog" aria-modal="true" aria-label="${escapeHTML(title)}"><header><div><strong>${escapeHTML(title)}</strong><span>Google Maps shows the area. Switch to exact-pin mode only when you need to move the delivery pin.</span></div><button type="button" class="btn-icon" data-location-close aria-label="Close">&times;</button></header><div class="location-picker-map-wrap"><iframe class="location-picker-google-map" data-location-google-map title="Google Maps location preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><div class="location-picker-map" data-location-map hidden></div><div class="location-picker-map-controls" role="group" aria-label="Map view"><button type="button" class="active" data-location-google>Google Maps</button><button type="button" data-location-pin>Set exact pin</button></div><button type="button" class="location-picker-gps" data-location-gps>Use my current location</button></div><div class="location-picker-address" data-location-address><strong>Choose a location</strong><span>Use your current location, or switch to exact-pin mode to tap or drag the pin.</span></div><footer><button type="button" class="btn btn-outline" data-location-cancel>Cancel</button><button type="button" class="btn btn-terracotta" data-location-save disabled>Confirm location</button></footer></section>`;
+            overlay.innerHTML = `<section class="location-picker" role="dialog" aria-modal="true" aria-label="${escapeHTML(title)}"><header><div><strong>${escapeHTML(title)}</strong><span>Search your building, area or PIN code, then confirm the exact delivery pin.</span></div><button type="button" class="btn-icon" data-location-close aria-label="Close">&times;</button></header><div class="location-picker-search"><label class="sr-only" for="locationSearchInput">Search location</label><input id="locationSearchInput" type="search" data-location-search autocomplete="off" placeholder="Search building, area or PIN code"><div class="location-search-results" data-location-results hidden role="listbox" aria-label="Location suggestions"></div></div><div class="location-picker-map-wrap"><iframe class="location-picker-google-map" data-location-google-map title="Google Maps location preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><div class="location-picker-map" data-location-map hidden></div><div class="location-picker-map-controls" role="group" aria-label="Map view"><button type="button" class="active" data-location-google>Map preview</button><button type="button" data-location-pin>Adjust exact pin</button></div><button type="button" class="location-picker-gps" data-location-gps>Use my current location</button></div><div class="location-picker-address" data-location-address><strong>Choose a location</strong><span>Search, use your current location, or adjust the pin at the building entrance.</span></div><footer><button type="button" class="btn btn-outline" data-location-cancel>Cancel</button><button type="button" class="btn btn-terracotta" data-location-save disabled>Confirm location</button></footer></section>`;
             document.body.appendChild(overlay);
-            const mapElement = overlay.querySelector('[data-location-map]'); const googleMap = overlay.querySelector('[data-location-google-map]'); const status = overlay.querySelector('[data-location-address]'); const save = overlay.querySelector('[data-location-save]');
+            const mapElement = overlay.querySelector('[data-location-map]'); const googleMap = overlay.querySelector('[data-location-google-map]'); const status = overlay.querySelector('[data-location-address]'); const save = overlay.querySelector('[data-location-save]'); const searchInput = overlay.querySelector('[data-location-search]'); const searchResults = overlay.querySelector('[data-location-results]');
             const initialLat = usableCoordinate(initialAddress.latitude, -90, 90) ? Number(initialAddress.latitude) : 19.076;
             const initialLon = usableCoordinate(initialAddress.longitude, -180, 180) ? Number(initialAddress.longitude) : 72.8777;
             const map = L.map(mapElement, { zoomControl: true }).setView([initialLat, initialLon], usableCoordinate(initialAddress.latitude, -90, 90) ? 16 : 11);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
             const marker = L.marker([initialLat, initialLon], { draggable: true }).addTo(map);
-            let selected = null; let lookupRevision = 0;
+            let selected = null; let lookupRevision = 0; let searchTimer = null; let searchRevision = 0;
             const close = (value = null) => { map.remove(); overlay.remove(); resolve(value); };
             const updateGooglePreview = (lat, lon, zoom = 16) => {
                 const source = 'https://www.google.com/maps?output=embed&hl=en&q=' + encodeURIComponent(`${lat},${lon}`) + '&z=' + zoom;
@@ -603,10 +603,32 @@ window.CirvioLocationPicker = {
                 }
             };
             const movePin = (lat, lon) => { marker.setLatLng([lat, lon]); map.panTo([lat, lon]); updateGooglePreview(lat, lon, 17); lookup(lat, lon); };
+            const renderSearchResults = (results = [], message = '') => {
+                if (message) { searchResults.innerHTML = `<p>${escapeHTML(message)}</p>`; searchResults.hidden = false; return; }
+                if (!results.length) { searchResults.innerHTML = '<p>No matching place found. Try a nearby landmark or PIN code.</p>'; searchResults.hidden = false; return; }
+                searchResults.innerHTML = results.map((item, index) => `<button type="button" role="option" data-location-result="${index}"><strong>${escapeHTML(item.buildingName || item.line1 || 'Selected place')}</strong><span>${escapeHTML(item.displayName || locationText(item))}</span></button>`).join('');
+                searchResults.hidden = false;
+                searchResults.querySelectorAll('[data-location-result]').forEach(button => button.addEventListener('click', () => {
+                    const item = results[Number(button.dataset.locationResult)]; if (!item) return;
+                    searchInput.value = item.buildingName || item.line1 || item.displayName || '';
+                    searchResults.hidden = true; map.setView([item.latitude, item.longitude], 17, { animate: true }); setMapMode('pin'); movePin(item.latitude, item.longitude);
+                }));
+            };
             map.on('click', event => movePin(event.latlng.lat, event.latlng.lng));
             marker.on('dragend', event => { const point = event.target.getLatLng(); movePin(point.lat, point.lng); });
             overlay.querySelector('[data-location-google]').addEventListener('click', () => setMapMode('google'));
             overlay.querySelector('[data-location-pin]').addEventListener('click', () => setMapMode('pin'));
+            searchInput.addEventListener('input', () => {
+                clearTimeout(searchTimer); const query = searchInput.value.trim(); const revision = ++searchRevision;
+                if (query.length < 3) { searchResults.hidden = true; searchResults.innerHTML = ''; return; }
+                searchTimer = setTimeout(async () => {
+                    renderSearchResults([], 'Searching locations…');
+                    try {
+                        const response = await CirvioAPI.searchLocations(query); if (revision !== searchRevision) return;
+                        renderSearchResults(Array.isArray(response.results) ? response.results : []);
+                    } catch (error) { if (revision === searchRevision) renderSearchResults([], error.message || 'Could not search locations. Please try again.'); }
+                }, 350);
+            });
             overlay.querySelector('[data-location-close]').addEventListener('click', () => close());
             overlay.querySelector('[data-location-cancel]').addEventListener('click', () => close());
             overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
@@ -888,7 +910,7 @@ function renderCartDrawer() {
     const saved = document.getElementById('cdSavedAddress');
     if (saved) {
         saved.innerHTML = address.address && /^\d{6}$/.test(address.pinCode)
-            ? `<strong>${address.deliveryKind === 'other' ? 'Other delivery location' : 'Home location'}</strong><span>${escapeHTML(address.address)}</span><button type="button" class="cd-location-btn" data-choose-delivery-location>Change</button>`
+            ? `<strong>${escapeHTML(address.label || (address.deliveryKind === 'other' ? 'Other delivery location' : 'Home location'))}</strong><span>${escapeHTML(address.address)}</span><button type="button" class="cd-location-btn" data-choose-delivery-location>Change</button>`
             : '<span>Choose your exact delivery point to continue.</span><button type="button" class="cd-location-btn" data-choose-delivery-location>Choose location</button>';
         saved.querySelector('[data-choose-delivery-location]')?.addEventListener('click', chooseBuyerDeliveryLocation);
     }

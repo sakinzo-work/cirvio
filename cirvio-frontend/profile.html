@@ -360,6 +360,7 @@
                         <section class="settings-section delivery-address-settings" aria-labelledby="deliveryAddressTitle">
                             <h3 id="deliveryAddressTitle">My delivery addresses</h3>
                             <p class="form-sub">Private to you and CIRVIO operations. Choose a saved address at checkout or add a new exact map location.</p>
+                            <div class="saved-address-cards" id="savedAddressCards" aria-live="polite"><p class="form-sub">Loading your saved addresses…</p></div>
                             <div class="field-row address-book-controls"><div class="field-group"><label for="savedAddressSelect">Saved address</label><select id="savedAddressSelect"><option value="">Loading addresses…</option></select></div><div class="field-group"><label for="setAddressLabel">Address label</label><input id="setAddressLabel" maxlength="60" placeholder="Home, Office, Hostel"></div><div class="field-group"><label for="setAddressType">Type</label><select id="setAddressType"><option value="home">Home</option><option value="office">Office</option><option value="other">Other</option></select></div></div>
                             <div class="address-book-actions"><button type="button" class="btn btn-outline" id="addAddressButton">Add new address</button><button type="button" class="btn btn-outline" id="deleteAddressButton">Delete selected</button></div>
                             <div class="field-group"><label for="setAddressBuilding">Building / society name <span class="optional">Optional</span></label><input type="text" id="setAddressBuilding" maxlength="160" autocomplete="organization" placeholder="Building, society or campus name"></div>
@@ -552,6 +553,19 @@
             select.innerHTML = profileAddresses.length ? profileAddresses.map(address => `<option value="${escapeHTML(address._id || address.id)}">${escapeHTML(address.label || address.addressType || 'Address')}${address.isDefault ? ' · Default' : ''}</option>`).join('') : '<option value="">No saved addresses yet</option>';
             select.value = activeProfileAddressId || '';
             document.getElementById('deleteAddressButton').disabled = !activeProfileAddressId;
+            const cards = document.getElementById('savedAddressCards');
+            if (!cards) return;
+            const iconFor = type => type === 'office' ? '♦' : type === 'other' ? '•' : '⌂';
+            cards.innerHTML = profileAddresses.length ? profileAddresses.map(address => {
+                const id = String(address._id || address.id || ''); const active = id === String(activeProfileAddressId);
+                const addressLine = [address.buildingName, address.line1, address.line2, address.city, address.pinCode].filter(Boolean).join(', ');
+                return `<button type="button" class="saved-address-card${active ? ' active' : ''}" data-saved-address="${escapeHTML(id)}" aria-pressed="${active}"><span class="saved-address-icon" aria-hidden="true">${iconFor(address.addressType)}</span><span class="saved-address-content"><strong>${escapeHTML(address.label || address.addressType || 'Saved address')}${address.isDefault ? '<em>Default</em>' : ''}</strong><small>${escapeHTML(addressLine || 'Exact delivery location')}</small><i>${address.pinCodeVerified ? 'PIN checked' : 'Review PIN before order'}</i></span></button>`;
+            }).join('') : '<div class="saved-address-empty"><strong>No saved addresses</strong><span>Add Home, Office or another delivery location.</span></div>';
+            cards.querySelectorAll('[data-saved-address]').forEach(card => card.addEventListener('click', () => {
+                activeProfileAddressId = card.dataset.savedAddress || '';
+                const address = profileAddresses.find(item => String(item._id || item.id) === activeProfileAddressId);
+                if (address) populateAddressForm(address); renderAddressSelect();
+            }));
         }
         async function loadAddressBook({ keepCurrent = false } = {}) {
             if (profileIsPublic || !window.CirvioAPI?.addresses) return;

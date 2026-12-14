@@ -1,60 +1,52 @@
-const DELIVERY_DISCOUNT_MID_ORDER = 30;
-const FREE_DELIVERY_THRESHOLD = 1000;
-const FREE_DELIVERY_MAX_WEIGHT_KG = 2;
-const HEAVY_ORDER_MAX_DISCOUNT = 0;
-const COURIER_HANDLING_FEE = 30;
+const { DEFAULT_RULES, normaliseRules } = require('./delivery-settings');
+const COURIER_HANDLING_FEE = DEFAULT_RULES.courierHandlingFee;
 
-function money(value) { return Math.round((Number(value) || 0) * 100) / 100; }
+function money(value, rules = DEFAULT_RULES) { const number = Number(value) || 0; return rules.rounding === 'nearest-rupee' ? Math.round(number) : Math.round(number * 100) / 100; }
 function positive(value) { const number = Number(value); return Number.isFinite(number) && number > 0 ? number : 0; }
 function normalizePinCode(value) { return String(value || '').trim().replace(/\s+/g, ''); }
 function validPinCode(value) { return /^\d{6}$/.test(normalizePinCode(value)); }
 function readableDistance(value) { return money(value); }
 
-function localBaseFee(distanceKm) {
+function localBaseFee(distanceKm, rules = DEFAULT_RULES) {
     const distance = positive(distanceKm);
     if (!distance) throw new Error('Route distance is required to calculate local delivery');
-    if (distance <= 2) return 49;
-    if (distance <= 5) return 69;
-    if (distance <= 8) return 89;
-    if (distance <= 12) return 119;
-    if (distance <= 15) return 149;
+    const slab = rules.localRates.find(item => distance <= item.upToKm);
+    if (slab) return slab.fee;
     return null;
 }
 
-function courierBaseFee(weightKg) {
+function courierBaseFee(weightKg, rules = DEFAULT_RULES) {
     const weight = positive(weightKg);
     if (!weight) throw new Error('Shipment weight is required to calculate courier delivery');
-    if (weight <= 0.5) return { baseFee: 69, quoteStatus: 'calculated' };
-    if (weight <= 1) return { baseFee: 99, quoteStatus: 'calculated' };
-    if (weight <= 2) return { baseFee: 139, quoteStatus: 'calculated' };
-    if (weight <= 5) return { baseFee: 199, quoteStatus: 'calculated' };
+    const slab = rules.courierRates.find(item => weight <= item.upToKg);
+    if (slab) return { baseFee: slab.fee, quoteStatus: 'calculated' };
     return { baseFee: null, quoteStatus: 'needs-courier-quote' };
 }
 
-function discountFor({ subtotal, weightKg, charge }) {
+function discountFor({ subtotal, weightKg, charge, rules = DEFAULT_RULES }) {
     if (!Number.isFinite(charge)) return 0;
-    if (subtotal >= FREE_DELIVERY_THRESHOLD) return weightKg <= FREE_DELIVERY_MAX_WEIGHT_KG ? charge : Math.min(HEAVY_ORDER_MAX_DISCOUNT, charge);
-    if (subtotal >= 500) return Math.min(DELIVERY_DISCOUNT_MID_ORDER, charge);
+    if (subtotal >= rules.freeDeliveryThreshold) return weightKg <= rules.freeDeliveryMaxWeightKg ? charge : 0;
+    if (subtotal >= rules.midOrderThreshold) return Math.min(rules.midOrderDiscount, charge);
     return 0;
 }
 
-function quoteSegment(segment) {
+function quoteSegment(segment, rules) {
     const distanceKm = readableDistance(segment.distanceKm);
     const shipmentWeightKg = money(segment.shipmentWeightKg);
     if (!positive(distanceKm)) throw new Error('Route distance is required to calculate delivery');
     if (!positive(shipmentWeightKg)) throw new Error('Shipment weight is required to calculate delivery');
-    const localFee = localBaseFee(distanceKm);
+    const localFee = localBaseFee(distanceKm, rules);
     if (localFee !== null) {
         return {
             seller: segment.seller || null, type: 'local', quoteStatus: 'calculated', routeDistanceKm: distanceKm,
             shipmentWeightKg, routeEstimated: Boolean(segment.routeEstimated), baseFee: localFee, handlingFee: 0, actualCourierRate: null, deliveryDiscount: 0, finalFee: localFee
         };
     }
-    const courier = courierBaseFee(shipmentWeightKg);
+    const courier = courierBaseFee(shipmentWeightKg, rules);
     if (courier.quoteStatus === 'needs-courier-quote') {
         return {
             seller: segment.seller || null, type: 'courier', quoteStatus: 'needs-courier-quote', routeDistanceKm: distanceKm,
-            shipmentWeightKg, routeEstimated: Boolean(segment.routeEstimated), baseFee: null, handlingFee: COURIER_HANDLING_FEE, actualCourierRate: null, deliveryDiscount: 0, finalFee: null
+            shipmentWeightKg, routeEstimated: Boolean(segment.routeEstimated), baseFee: null, handlingFee: rules.courierHandlingFee, actualCourierRate: null, deliveryDiscount: 0, finalFee: null
         };
     }
     return {
@@ -78,25 +70,27 @@ function spreadDiscount(segments, discount) {
 
 // A route is local only up to 15 km. Longer routes use the courier weight slab.
 // routeSegments are calculated server-side from the seller pickup and buyer delivery addresses.
-function calculateDelivery({ subtotal, shipmentWeightKg, deliveryPinCode, routeSegments = [] }) {
-    const amount = money(subtotal);
+function calculateDelivery({ subtotal, shipmentWeightKg, deliveryPinCode, routeSegments = [], rules: suppliedRules }) {
+    const rules = normaliseRules(suppliedRules || DEFAULT_RULES);
+    const amount = money(subtotal, rules);
     const buyerPin = normalizePinCode(deliveryPinCode);
-    const weightKg = money(shipmentWeightKg);
+    const weightKg = money(shipmentWeightKg, rules);
     if (!validPinCode(buyerPin)) throw new Error('Enter a valid 6-digit delivery PIN code');
     if (!positive(weightKg)) throw new Error('Shipment weight is required to calculate delivery');
     if (!Array.isArray(routeSegments) || !routeSegments.length) throw new Error('Seller pickup address is required to calculate delivery');
 
-    const initialSegments = routeSegments.map(quoteSegment);
+    if (routeSegments.some(segment => Number(segment.distanceKm) > rules.maximumServiceableDistanceKm)) throw new Error('This delivery location is outside the serviceable distance configured by CIRVIO');
+    const initialSegments = routeSegments.map(segment => quoteSegment(segment, rules));
     const needsCourierQuote = initialSegments.some(segment => segment.quoteStatus === 'needs-courier-quote');
     const chargedSegments = initialSegments.filter(segment => Number.isFinite(segment.finalFee));
-    const baseFee = needsCourierQuote ? null : money(chargedSegments.reduce((sum, segment) => sum + segment.baseFee, 0));
-    const handlingFee = money(initialSegments.reduce((sum, segment) => sum + Number(segment.handlingFee || 0), 0));
-    const knownCharge = needsCourierQuote ? null : money(chargedSegments.reduce((sum, segment) => sum + segment.finalFee, 0));
-    const discount = knownCharge === null ? 0 : discountFor({ subtotal: amount, weightKg, charge: knownCharge });
+    const baseFee = needsCourierQuote ? null : money(chargedSegments.reduce((sum, segment) => sum + segment.baseFee, 0), rules);
+    const handlingFee = money(initialSegments.reduce((sum, segment) => sum + Number(segment.handlingFee || 0), 0), rules);
+    const knownCharge = needsCourierQuote ? null : money(chargedSegments.reduce((sum, segment) => sum + segment.finalFee, 0), rules);
+    const discount = knownCharge === null ? 0 : discountFor({ subtotal: amount, weightKg, charge: knownCharge, rules });
     const segments = knownCharge === null ? initialSegments : spreadDiscount(initialSegments, discount);
     const localOnly = initialSegments.every(segment => segment.type === 'local');
     const routeEstimated = initialSegments.some(segment => segment.routeEstimated);
-    const routeDistanceKm = money(initialSegments.reduce((sum, segment) => sum + segment.routeDistanceKm, 0));
+    const routeDistanceKm = money(initialSegments.reduce((sum, segment) => sum + segment.routeDistanceKm, 0), rules);
     const routeLabel = initialSegments.length === 1
         ? `${initialSegments[0].routeDistanceKm.toFixed(1)} km from the seller pickup address`
         : `${initialSegments.length} seller routes, ${routeDistanceKm.toFixed(1)} km combined`;
@@ -110,7 +104,7 @@ function calculateDelivery({ subtotal, shipmentWeightKg, deliveryPinCode, routeS
         };
     }
 
-    const finalFee = money(knownCharge - discount);
+    const finalFee = money(knownCharge - discount, rules);
     const discountMessage = discount === knownCharge ? 'Free delivery applied for this order.' : (discount ? `Rs ${discount} delivery discount applied.` : '');
     return {
         type: localOnly ? 'local' : 'courier', quoteStatus: 'calculated', deliveryPinCode: buyerPin,
@@ -120,14 +114,15 @@ function calculateDelivery({ subtotal, shipmentWeightKg, deliveryPinCode, routeS
     };
 }
 
-function applyCourierQuote(delivery, subtotal, actualCourierRate) {
+function applyCourierQuote(delivery, subtotal, actualCourierRate, suppliedRules) {
+    const rules = normaliseRules(suppliedRules || DEFAULT_RULES);
     if (!delivery || delivery.quoteStatus !== 'needs-courier-quote') throw new Error('This order does not need a courier quote');
     const rate = positive(actualCourierRate);
     if (!rate) throw new Error('Enter the actual courier rate');
     const weightKg = positive(delivery.shipmentWeightKg);
-    const charge = money(rate + Number(delivery.handlingFee || COURIER_HANDLING_FEE));
-    const discount = discountFor({ subtotal: money(subtotal), weightKg, charge });
-    return { ...delivery, quoteStatus: 'calculated', actualCourierRate: rate, baseFee: rate, handlingFee: Number(delivery.handlingFee || COURIER_HANDLING_FEE), deliveryDiscount: discount, finalFee: money(charge - discount), calculatedAt: new Date(), customerMessage: discount ? `Rs ${discount} delivery discount applied.` : 'Courier rate confirmed by CIRVIO.' };
+    const charge = money(rate + Number(delivery.handlingFee || rules.courierHandlingFee), rules);
+    const discount = discountFor({ subtotal: money(subtotal, rules), weightKg, charge, rules });
+    return { ...delivery, quoteStatus: 'calculated', actualCourierRate: rate, baseFee: rate, handlingFee: Number(delivery.handlingFee || rules.courierHandlingFee), deliveryDiscount: discount, finalFee: money(charge - discount, rules), calculatedAt: new Date(), customerMessage: discount ? `Rs ${discount} delivery discount applied.` : 'Courier rate confirmed by CIRVIO.' };
 }
 
 module.exports = { calculateDelivery, applyCourierQuote, courierBaseFee, localBaseFee, normalizePinCode, validPinCode, COURIER_HANDLING_FEE };

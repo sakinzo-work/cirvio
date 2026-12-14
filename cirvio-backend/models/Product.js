@@ -19,6 +19,7 @@ const productSchema = new mongoose.Schema(
         location: { type: String, required: true },
         // Pickup address and PIN are private: they are visible only to the seller and CIRVIO staff.
         pickupAddress: { type: String, default: '', trim: true, maxlength: 500 },
+        pickupAddressId: { type: mongoose.Schema.Types.ObjectId, ref: 'Address', default: null },
         pickupPinCode: { type: String, default: '', trim: true, maxlength: 6 },
         pickupLatitude: { type: Number, default: null },
         pickupLongitude: { type: Number, default: null },

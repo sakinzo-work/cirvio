@@ -82,6 +82,7 @@
       <button class="nav-btn" data-tab="map"><span class="nav-glyph"><svg class="ui-icon"><use href="#icon-map"></use></svg></span><span class="nav-label">Map</span></button>
       <button class="nav-btn" data-tab="listings"><span class="nav-glyph"><svg class="ui-icon"><use href="#icon-listings"></use></svg></span><span class="nav-label">Listings</span></button>
       <button class="nav-btn" data-tab="purchases"><span class="nav-glyph"><svg class="ui-icon"><use href="#icon-purchases"></use></svg></span><span class="nav-label">Purchases</span></button>
+      <button class="nav-btn" data-tab="logistics"><span class="nav-glyph"><svg class="ui-icon"><use href="#icon-map"></use></svg></span><span class="nav-label">Logistics</span></button>
       <button class="nav-btn" data-tab="messages"><span class="nav-glyph"><svg class="ui-icon"><use href="#icon-messages"></use></svg></span><span class="nav-label">Messages</span><span id="messageNavBadge" class="nav-badge">0</span></button>
     </nav>
     <div class="sidebar-user">
@@ -306,6 +307,12 @@
           </table>
         </div>
       </div>
+    </section>
+
+    <section id="tab-logistics" class="tab-panel">
+      <div class="panel-head"><div class="page-title"><span class="page-icon"><svg class="ui-icon"><use href="#icon-map"></use></svg></span><div><h2>Delivery &amp; Logistics</h2><p>Inbound warehouse shipments and seller-to-buyer delivery costs.</p></div></div><div class="page-actions"><button id="refreshLogisticsBtn" class="soft-btn" type="button">Refresh</button></div></div>
+      <div class="stats-grid logistics-summary" id="logisticsSummary" aria-live="polite"></div>
+      <div class="data-card"><div class="card-title-row"><h3 class="section-title">Shipment history</h3><span id="logisticsShipmentCount" class="muted">Loading…</span></div><div class="table-wrap"><table id="logisticsTable"><thead><tr><th>Created</th><th>Direction</th><th>Seller</th><th>Buyer / Warehouse</th><th>Route</th><th>Weight</th><th>Charge</th><th>Status</th></tr></thead><tbody></tbody></table></div></div>
     </section>
 
     <section id="tab-messages" class="tab-panel">

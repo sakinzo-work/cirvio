@@ -8,6 +8,8 @@ const listingNotifications = require('../services/listing-notifications');
 const { createOtp, readOtp } = require('../services/order-otp');
 const { calculateDelivery } = require('../services/delivery-pricing');
 const { routeDetails } = require('../services/delivery-distance');
+const { getDeliveryRules } = require('../services/delivery-settings');
+const Shipment = require('../models/Shipment');
 
 const router = express.Router();
 
@@ -97,12 +99,43 @@ async function priceQuote(orderItems, delivery) {
         });
         return { seller: shipment.seller, shipmentWeightKg: shipment.shipmentWeightKg, distanceKm: route.distanceKm, routeEstimated: Boolean(route.estimated) };
     }));
+    const rules = await getDeliveryRules();
     return { ...calculateDelivery({
         subtotal: orderItems.reduce((total, item) => total + Number(item.price || 0) * Number(item.qty || 1), 0),
         shipmentWeightKg: orderItems.reduce((total, item) => total + positiveWeight(item.shippingWeightKg) * Number(item.qty || 1), 0),
         deliveryPinCode: delivery.pinCode,
-        routeSegments
-    }), destinationLatitude: delivery.latitude, destinationLongitude: delivery.longitude };
+        routeSegments, rules
+    }), destinationLatitude: delivery.latitude, destinationLongitude: delivery.longitude, rateSnapshot: rules };
+}
+
+async function createOutboundShipments(order, orderItems, deliveryInput, delivery) {
+    // The production model is always available. This guard keeps the checkout
+    // transaction testable with lightweight in-memory model adapters as well.
+    if (typeof Shipment.findOneAndUpdate !== 'function' || mongoose.connection.readyState !== 1) return;
+    const perSeller = new Map();
+    orderItems.forEach(item => {
+        const sellerId = String(item.seller);
+        const current = perSeller.get(sellerId) || { seller: item.seller, item, weight: 0 };
+        current.weight += positiveWeight(item.shippingWeightKg) * Number(item.qty || 1);
+        perSeller.set(sellerId, current);
+    });
+    const writes = [...perSeller.values()].map(async group => {
+        const segment = (delivery.segments || []).find(value => String(value.seller) === String(group.seller)) || {};
+        const item = group.item;
+        return Shipment.findOneAndUpdate(
+            { direction: 'outbound', order: order._id, seller: group.seller },
+            { $setOnInsert: {
+                direction: 'outbound', order: order._id, seller: group.seller, buyer: order.buyer,
+                pickupSnapshot: { address: item.sourcePickupAddress, pinCode: item.sourcePinCode, latitude: item.sourcePickupLatitude, longitude: item.sourcePickupLongitude },
+                deliverySnapshot: { address: deliveryInput.address, pinCode: deliveryInput.pinCode, latitude: deliveryInput.latitude, longitude: deliveryInput.longitude },
+                routeDistanceKm: segment.routeDistanceKm || 0, routeEstimated: Boolean(segment.routeEstimated), shipmentWeightKg: group.weight,
+                rateSnapshot: { rules: delivery.rateSnapshot, segment }, estimatedCost: segment.baseFee, handlingFee: segment.handlingFee || 0,
+                deliveryAmountCollected: segment.finalFee || 0, deliveryDiscount: segment.deliveryDiscount || 0, finalCharge: segment.finalFee,
+                calculationStatus: segment.quoteStatus || 'calculated', shipmentStatus: 'pending'
+            } }, { upsert: true, new: true }
+        );
+    });
+    await Promise.all(writes);
 }
 
 async function collectOrderItems(items, buyerId) {
@@ -240,6 +273,10 @@ router.post('/', protect, async (req, res) => {
             deliveryOtpHash: deliveryOtp.hash, deliveryOtpCipher: deliveryOtp.cipher, deliveryOtpExpiresAt: deliveryOtp.expiresAt
         });
         committed = true;
+        // An order and its immutable delivery snapshot remain the source of truth.
+        // Do not undo a confirmed listing reservation if an operations-only
+        // shipment projection needs to be retried after a transient DB issue.
+        try { await createOutboundShipments(order, orderItems, deliveryInput, delivery); } catch (error) { console.error('Could not create outbound shipment records', error.message); }
         try { await listingNotifications.recordOrderEvents(order); } catch { console.warn('Seller notifications will retry after checkout'); }
         res.status(201).json({ order: safeBuyerOrder(order) });
     } catch (err) {

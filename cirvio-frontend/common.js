@@ -896,16 +896,18 @@ function renderCartDrawer() {
     else renderDeliveryEstimate(null, 'Choose your exact delivery pin, then save your complete address and PIN code to see delivery charges.');
 }
 
-function askForDeliveryLocation(homeAddress = {}) {
-    const hasHome = completeDeliveryAddress(homeAddress);
+function askForDeliveryLocation(homeAddress = {}, savedAddresses = []) {
+    const validSaved = savedAddresses.filter(completeDeliveryAddress);
+    const fallbackHome = completeDeliveryAddress(homeAddress) && !validSaved.some(address => String(address._id || address.id) === String(homeAddress._id || homeAddress.id)) ? [homeAddress] : [];
+    const choices = [...validSaved, ...fallbackHome];
     return new Promise(resolve => {
         const overlay = document.createElement('div');
         overlay.className = 'delivery-choice-overlay';
-        const homeText = hasHome ? escapeHTML(deliveryAddressLabel(homeAddress)) : 'No complete home location is saved yet.';
-        overlay.innerHTML = `<section class="delivery-choice" role="dialog" aria-modal="true" aria-label="Choose delivery location"><button type="button" class="btn-icon delivery-choice-close" data-delivery-cancel aria-label="Close">&times;</button><span class="delivery-choice-kicker">Checkout</span><h3>Where should we deliver?</h3><p>Choose your saved home location or set another exact delivery point for this order.</p><div class="delivery-choice-options"><button type="button" class="delivery-choice-option" data-delivery-home ${hasHome ? '' : 'disabled'}><strong>Home location</strong><span>${homeText}</span></button><button type="button" class="delivery-choice-option" data-delivery-other><strong>Another location</strong><span>Use the map and place a pin at the delivery entrance.</span></button></div><button type="button" class="btn btn-outline delivery-choice-cancel" data-delivery-cancel>Cancel</button></section>`;
+        const savedChoices = choices.map((address, index) => `<button type="button" class="delivery-choice-option" data-delivery-saved="${index}"><strong>${escapeHTML(address.label || address.addressType || 'Saved location')}</strong><span>${escapeHTML(deliveryAddressLabel(address))}</span></button>`).join('');
+        overlay.innerHTML = `<section class="delivery-choice" role="dialog" aria-modal="true" aria-label="Choose delivery location"><button type="button" class="btn-icon delivery-choice-close" data-delivery-cancel aria-label="Close">&times;</button><span class="delivery-choice-kicker">Checkout</span><h3>Where should we deliver?</h3><p>Choose a saved address or set another exact delivery point for this order.</p><div class="delivery-choice-options">${savedChoices || '<p class="form-sub">No complete saved address yet.</p>'}<button type="button" class="delivery-choice-option" data-delivery-other><strong>Another location</strong><span>Use the map and place a pin at the delivery entrance.</span></button></div><button type="button" class="btn btn-outline delivery-choice-cancel" data-delivery-cancel>Cancel</button></section>`;
         document.body.appendChild(overlay);
         const close = value => { overlay.remove(); resolve(value); };
-        overlay.querySelector('[data-delivery-home]')?.addEventListener('click', () => close('home'));
+        overlay.querySelectorAll('[data-delivery-saved]').forEach(button => button.addEventListener('click', () => close({ type: 'saved', address: choices[Number(button.dataset.deliverySaved)] })));
         overlay.querySelector('[data-delivery-other]')?.addEventListener('click', () => close('other'));
         overlay.querySelectorAll('[data-delivery-cancel]').forEach(button => button.addEventListener('click', () => close(null)));
         overlay.addEventListener('click', event => { if (event.target === overlay) close(null); });
@@ -917,13 +919,15 @@ async function chooseBuyerDeliveryLocation() {
     try {
         const profile = CirvioStore.getProfile() || {};
         const homeAddress = profile.deliveryAddress || {};
-        const choice = await askForDeliveryLocation(homeAddress);
+        let savedAddresses = [];
+        try { savedAddresses = (await window.CirvioAPI?.addresses?.('buyer'))?.addresses || []; } catch { /* The profile default remains available offline. */ }
+        const choice = await askForDeliveryLocation(homeAddress, savedAddresses);
         if (!choice) return;
-        if (choice === 'home') {
-            cartDeliverySelection = { ...homeAddress, deliveryKind: 'home' };
+        if (choice.type === 'saved') {
+            cartDeliverySelection = { ...choice.address, deliveryKind: choice.address.addressType || 'home' };
             cartDeliveryQuoteState = null; cartDeliveryQuoteError = null;
             renderCartDrawer();
-            showToast('Home delivery location selected');
+            showToast(`${choice.address.label || 'Saved'} delivery location selected`);
             return;
         }
         const picked = await CirvioLocationPicker.open({ title: 'Choose another delivery location', initialAddress: cartDeliverySelection?.deliveryKind === 'other' ? cartDeliverySelection : homeAddress });

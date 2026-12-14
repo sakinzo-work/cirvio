@@ -17,8 +17,13 @@ const deliveryAddressSchema = new mongoose.Schema({
     line2: { type: String, default: '', trim: true, maxlength: 180 },
     landmark: { type: String, default: '', trim: true, maxlength: 120 },
     city: { type: String, default: '', trim: true, maxlength: 100 },
+    district: { type: String, default: '', trim: true, maxlength: 100 },
     state: { type: String, default: '', trim: true, maxlength: 100 },
+    country: { type: String, default: 'India', trim: true, maxlength: 80 },
     pinCode: { type: String, default: '', trim: true, match: /^$|^\d{6}$/ },
+    pinCodeSource: { type: String, enum: ['', 'gps_suggestion', 'geocoding_suggestion', 'manual_entry', 'verified_manual'], default: '' },
+    pinCodeVerified: { type: Boolean, default: false },
+    pinCodeVerifiedAt: { type: Date, default: null },
     latitude: { type: Number, default: null },
     longitude: { type: Number, default: null },
     geocodedAt: { type: Date, default: null }

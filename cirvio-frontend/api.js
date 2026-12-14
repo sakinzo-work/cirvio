@@ -290,6 +290,30 @@ const CirvioAPI = {
         if (data.user) localStorage.setItem('cirvio_profile', JSON.stringify(data.user));
         return data;
     },
+    async addresses(kind = '') {
+        await this.ensureSession();
+        return this.request('/api/addresses' + (kind ? '?kind=' + encodeURIComponent(kind) : ''));
+    },
+    async createAddress(payload) {
+        await this.ensureSession();
+        return this.request('/api/addresses', { method: 'POST', body: JSON.stringify(payload) });
+    },
+    async updateAddress(id, payload) {
+        await this.ensureSession();
+        return this.request('/api/addresses/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(payload) });
+    },
+    async deleteAddress(id) {
+        await this.ensureSession();
+        return this.request('/api/addresses/' + encodeURIComponent(id), { method: 'DELETE' });
+    },
+    async setDefaultAddress(id) {
+        await this.ensureSession();
+        return this.request('/api/addresses/' + encodeURIComponent(id) + '/set-default', { method: 'POST', body: '{}' });
+    },
+    async validateAddress(payload) {
+        await this.ensureSession();
+        return this.request('/api/addresses/validate', { method: 'POST', body: JSON.stringify(payload) });
+    },
     async publicProfile(userId) {
         await this.ensureSession();
         return this.request('/api/auth/users/' + encodeURIComponent(userId));

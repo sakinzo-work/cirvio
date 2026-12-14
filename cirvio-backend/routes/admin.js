@@ -8,12 +8,16 @@ const Product = require('../models/Product');
 const Order = require('../models/Order');
 const AppSetting = require('../models/AppSetting');
 const Message = require('../models/Message');
+const Warehouse = require('../models/Warehouse');
+const Shipment = require('../models/Shipment');
 const { protect, adminOnly, staffOnly } = require('../middleware/auth');
 const notifications = require('../services/message-notifications');
 const listingNotifications = require('../services/listing-notifications');
 const { openDirectConversation } = require('../services/direct-conversations');
 const { matchesOtp, MAX_ATTEMPTS } = require('../services/order-otp');
 const { applyCourierQuote } = require('../services/delivery-pricing');
+const { calculateDelivery } = require('../services/delivery-pricing');
+const { getDeliveryRules, saveDeliveryRules } = require('../services/delivery-settings');
 const { routeDetails, geocodeAddress } = require('../services/delivery-distance');
 
 const router = express.Router();
@@ -684,7 +688,7 @@ router.put('/orders/:id/delivery-quote', async (req, res, next) => {
     try {
         const order = await findOtpOrder(req.params.id);
         if (!order) return res.status(404).json({ message: 'Order not found' });
-        order.delivery = applyCourierQuote(order.delivery, order.totalAmount, req.body.actualCourierRate);
+        order.delivery = applyCourierQuote(order.delivery, order.totalAmount, req.body.actualCourierRate, await getDeliveryRules());
         order.grandTotal = Number(order.totalAmount || 0) + Number(order.delivery.finalFee || 0);
         order.lastUpdatedBy = req.user._id;
         await order.save();
@@ -694,6 +698,36 @@ router.put('/orders/:id/delivery-quote', async (req, res, next) => {
         next(error);
     }
 });
+
+function warehouseInput(input = {}) {
+    const clean = (key, max = 180) => String(input[key] || '').trim().replace(/\s+/g, ' ').slice(0, max);
+    const number = (key, min, max) => { const value = Number(input[key]); return Number.isFinite(value) && value >= min && value <= max ? value : null; };
+    const pinCode = clean('pinCode', 6); const latitude = number('latitude', -90, 90); const longitude = number('longitude', -180, 180);
+    if (!clean('name', 160) || clean('line1').length < 5 || !clean('city', 100) || !clean('state', 100) || !/^\d{6}$/.test(pinCode) || latitude === null || longitude === null) throw Object.assign(new Error('Warehouse name, complete address, 6-digit PIN code and exact map pin are required'), { status: 400 });
+    return { name: clean('name', 160), contactPerson: clean('contactPerson', 120), phone: clean('phone', 20), buildingName: clean('buildingName', 160), unit: clean('unit', 80), floor: clean('floor', 40), line1: clean('line1'), line2: clean('line2'), landmark: clean('landmark', 120), city: clean('city', 100), district: clean('district', 100), state: clean('state', 100), country: clean('country', 80) || 'India', pinCode, latitude, longitude, formattedAddress: clean('formattedAddress', 700), verificationStatus: input.verificationStatus === 'verified' ? 'verified' : 'pending' };
+}
+function warehouseAddress(warehouse) { return [warehouse.buildingName, warehouse.unit, warehouse.line1, warehouse.line2, warehouse.landmark, warehouse.city, warehouse.state].filter(Boolean).join(', '); }
+async function setDefaultWarehouse(warehouse) { await Warehouse.updateMany({ _id: { $ne: warehouse._id } }, { $set: { isDefault: false } }); warehouse.isDefault = true; await warehouse.save(); return warehouse; }
+
+router.get('/warehouses', ...requireAdmin, async (req, res, next) => { try { res.json({ warehouses: await Warehouse.find().sort({ isDefault: -1, updatedAt: -1 }).lean() }); } catch (error) { next(error); } });
+router.post('/warehouses', ...requireAdmin, async (req, res, next) => { try { const warehouse = await Warehouse.create(warehouseInput(req.body)); if (req.body.isDefault || await Warehouse.countDocuments() === 1) await setDefaultWarehouse(warehouse); res.status(201).json({ warehouse }); } catch (error) { if (error.status) return res.status(error.status).json({ message: error.message }); next(error); } });
+router.put('/warehouses/:id', ...requireAdmin, async (req, res, next) => { try { const warehouse = await Warehouse.findById(req.params.id); if (!warehouse) return res.status(404).json({ message: 'Warehouse not found' }); Object.assign(warehouse, warehouseInput({ ...warehouse.toObject(), ...req.body })); await warehouse.save(); if (req.body.isDefault) await setDefaultWarehouse(warehouse); res.json({ warehouse }); } catch (error) { if (error.status) return res.status(error.status).json({ message: error.message }); next(error); } });
+router.delete('/warehouses/:id', ...requireAdmin, async (req, res, next) => { try { const warehouse = await Warehouse.findById(req.params.id); if (!warehouse) return res.status(404).json({ message: 'Warehouse not found' }); if (await Shipment.exists({ warehouse: warehouse._id, shipmentStatus: { $nin: ['delivered', 'cancelled'] } })) return res.status(409).json({ message: 'This warehouse is used by an active shipment and cannot be deleted' }); await warehouse.deleteOne(); res.json({ ok: true }); } catch (error) { next(error); } });
+
+router.get('/logistics/rates', ...requireAdmin, async (req, res, next) => { try { res.json({ rules: await getDeliveryRules() }); } catch (error) { next(error); } });
+router.put('/logistics/rates', ...requireAdmin, async (req, res, next) => { try { res.json({ rules: await saveDeliveryRules(req.body) }); } catch (error) { next(error); } });
+router.get('/logistics/shipments', async (req, res, next) => { try { const filter = {}; if (req.query.direction && ['inbound', 'outbound'].includes(req.query.direction)) filter.direction = req.query.direction; if (req.query.seller && mongoose.Types.ObjectId.isValid(req.query.seller)) filter.seller = req.query.seller; const shipments = await Shipment.find(filter).populate('seller', 'name email').populate('buyer', 'name email').populate('warehouse', 'name city').sort({ createdAt: -1 }).limit(500).lean(); res.json({ shipments }); } catch (error) { next(error); } });
+router.get('/logistics/summary', async (req, res, next) => { try { const shipments = await Shipment.find().lean(); const sum = (selector) => shipments.filter(selector).reduce((total, item) => total + Number(item.finalCharge ?? item.actualCourierCost ?? 0), 0); const inbound = sum(item => item.direction === 'inbound'); const outboundCollected = shipments.filter(item => item.direction === 'outbound').reduce((total, item) => total + Number(item.deliveryAmountCollected || 0), 0); const actualCourierExpenses = shipments.reduce((total, item) => total + Number(item.actualCourierCost || 0), 0); res.json({ totals: { inboundShippingExpenses: inbound, outboundShippingExpenses: shipments.filter(item => item.direction === 'outbound').reduce((total, item) => total + Number(item.estimatedCost || 0) + Number(item.handlingFee || 0), 0), deliveryChargesCollected: outboundCollected, actualCourierExpenses, logisticsDifference: outboundCollected - actualCourierExpenses - inbound }, shipmentCount: shipments.length }); } catch (error) { next(error); } });
+router.post('/logistics/inbound', ...requireAdmin, async (req, res, next) => { try {
+    const warehouse = await Warehouse.findById(req.body.warehouseId || (await Warehouse.findOne({ isDefault: true }))?._id); if (!warehouse) return res.status(400).json({ message: 'Set a warehouse before creating an inbound shipment' });
+    const seller = await User.findById(req.body.sellerId).select('deliveryAddress'); if (!seller) return res.status(404).json({ message: 'Seller not found' });
+    const destination = seller.deliveryAddress || {}; const sellerAddress = addressText(destination); if (!validLocation(sellerAddress, destination.pinCode) || !savedPoint(destination)) return res.status(400).json({ message: 'Seller needs a complete receiving address and exact map pin' });
+    const weight = Number(req.body.shipmentWeightKg); if (!Number.isFinite(weight) || weight < 0.05) return res.status(400).json({ message: 'Enter a valid shipment weight' });
+    const route = await routeDetails({ originAddress: warehouseAddress(warehouse), originPinCode: warehouse.pinCode, originLatitude: warehouse.latitude, originLongitude: warehouse.longitude, destinationAddress: sellerAddress, destinationPinCode: destination.pinCode, destinationLatitude: destination.latitude, destinationLongitude: destination.longitude });
+    const rules = await getDeliveryRules(); const quote = calculateDelivery({ subtotal: 0, shipmentWeightKg: weight, deliveryPinCode: destination.pinCode, routeSegments: [{ seller: seller._id, shipmentWeightKg: weight, distanceKm: route.distanceKm, routeEstimated: route.estimated }], rules }); const segment = quote.segments[0];
+    const shipment = await Shipment.create({ direction: 'inbound', warehouse: warehouse._id, seller: seller._id, pickupSnapshot: { address: warehouseAddress(warehouse), pinCode: warehouse.pinCode, latitude: warehouse.latitude, longitude: warehouse.longitude }, deliverySnapshot: { address: sellerAddress, pinCode: destination.pinCode, latitude: destination.latitude, longitude: destination.longitude }, routeDistanceKm: route.distanceKm, routeEstimated: Boolean(route.estimated), shipmentWeightKg: weight, rateSnapshot: { rules, segment }, estimatedCost: segment.baseFee, handlingFee: segment.handlingFee || 0, finalCharge: segment.finalFee, calculationStatus: segment.quoteStatus, shipmentStatus: 'pending' }); res.status(201).json({ shipment });
+} catch (error) { if (error.status || /shipment|route|address|weight|serviceable/i.test(error.message || '')) return res.status(error.status || 400).json({ message: error.message }); next(error); } });
+router.put('/logistics/shipments/:id', async (req, res, next) => { try { const shipment = await Shipment.findById(req.params.id); if (!shipment) return res.status(404).json({ message: 'Shipment not found' }); const allowed = ['shipmentStatus', 'courier', 'trackingId', 'actualCourierCost']; allowed.forEach(key => { if (req.body[key] !== undefined) shipment[key] = key === 'actualCourierCost' ? Number(req.body[key]) : req.body[key]; }); await shipment.save(); res.json({ shipment }); } catch (error) { next(error); } });
 
 // PUT /api/admin/orders/:id/operations
 router.put('/orders/:id/operations', async (req, res, next) => {

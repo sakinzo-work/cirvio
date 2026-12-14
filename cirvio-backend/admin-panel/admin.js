@@ -2244,18 +2244,39 @@ function withDataFeedback(key, original, targetIds) {
 }
 
 loadStats = withDataFeedback('stats', loadStats, ['statGrid']);
+async function loadLogistics(options = {}) {
+    const [summaryData, shipmentData] = await Promise.all([
+        api('/api/admin/logistics/summary', { signal: options.signal }),
+        api('/api/admin/logistics/shipments', { signal: options.signal })
+    ]);
+    if (options.signal?.aborted) return;
+    const totals = summaryData.totals || {};
+    const cards = [
+        ['Inbound expense', totals.inboundShippingExpenses], ['Outbound estimate', totals.outboundShippingExpenses],
+        ['Buyer delivery collected', totals.deliveryChargesCollected], ['Logistics difference', totals.logisticsDifference]
+    ];
+    document.getElementById('logisticsSummary').innerHTML = cards.map(([label, value]) => `<article class="stat-card"><span>${esc(label)}</span><strong>${inr(value)}</strong></article>`).join('');
+    const shipments = shipmentData.shipments || [];
+    document.getElementById('logisticsShipmentCount').textContent = `${shipments.length} shipment${shipments.length === 1 ? '' : 's'}`;
+    const body = document.querySelector('#logisticsTable tbody');
+    body.innerHTML = shipments.length ? shipments.map(item => `<tr><td>${esc(new Date(item.createdAt).toLocaleDateString('en-IN'))}</td><td>${esc(item.direction)}</td><td>${esc(item.seller?.name || 'Seller')}</td><td>${esc(item.direction === 'inbound' ? (item.warehouse?.name || 'Warehouse') : (item.buyer?.name || 'Buyer'))}</td><td>${Number(item.routeDistanceKm || 0).toFixed(1)} km${item.routeEstimated ? ' (est.)' : ''}</td><td>${Number(item.shipmentWeightKg || 0).toFixed(2)} kg</td><td>${item.finalCharge == null ? 'Pending' : inr(item.finalCharge)}</td><td>${esc(item.shipmentStatus || 'pending')}</td></tr>`).join('') : '<tr class="empty-row"><td colspan="8">No shipments yet.</td></tr>';
+    decorateAdminTables(document.getElementById('tab-logistics'));
+}
+document.getElementById('refreshLogisticsBtn')?.addEventListener('click', () => loadLogistics({ force: true }).catch(error => showAdminNotice(error.message || 'Could not refresh logistics')));
+
 loadUsers = withDataFeedback('users', loadUsers, ['usersTable', 'employeesTable']);
 loadListings = withDataFeedback('listings', loadListings, ['listingsTable', 'latestListingsTable']);
 loadPurchases = withDataFeedback('purchases', loadPurchases, ['purchasesTable', 'recentPurchasesTable']);
 loadMessages = withDataFeedback('messages', loadMessages, ['messageInboxList']);
 loadClientOrigins = withDataFeedback('origins', loadClientOrigins, ['clientOriginsInput']);
 loadSiteMedia = withDataFeedback('media', loadSiteMedia, ['siteMediaGrid']);
-const sectionLoaders = { stats: loadStats, users: loadUsers, listings: loadListings, purchases: loadPurchases, messages: loadMessages, origins: loadClientOrigins, media: loadSiteMedia };
+loadLogistics = withDataFeedback('logistics', loadLogistics, ['logisticsTable']);
+const sectionLoaders = { stats: loadStats, users: loadUsers, listings: loadListings, purchases: loadPurchases, messages: loadMessages, origins: loadClientOrigins, media: loadSiteMedia, logistics: loadLogistics };
 
 async function loadActiveTabData({ force = false } = {}) {
     const sections = {
         dashboard: ['stats', 'listings', 'purchases'], users: ['users'], map: [], employees: ['users'],
-        listings: ['listings'], purchases: ['purchases'], messages: ['messages'], settings: ['origins', 'media']
+        listings: ['listings'], purchases: ['purchases'], logistics: ['logistics'], messages: ['messages'], settings: ['origins', 'media']
     }[activeTab] || [];
     if (activeTab === 'settings' && !isAdmin()) return;
     const tasks = sections.map(key => {

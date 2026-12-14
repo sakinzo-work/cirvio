@@ -550,13 +550,13 @@ function getDeviceLocation() {
 }
 window.CirvioLocation = { getDeviceLocation, locationErrorMessage };
 window.CirvioLocationPicker = {
-    async open({ title = 'Choose exact location', initialAddress = {} } = {}) {
+    async open({ title = 'Choose exact location', initialAddress = {}, locateOnOpen = false } = {}) {
         if (!window.CirvioAPI?.lookupDeliveryLocation) throw new Error('Please sign in to choose a location');
         const L = await loadMapPickerLibrary();
         return new Promise((resolve) => {
             const overlay = document.createElement('div');
             overlay.className = 'location-picker-overlay';
-            overlay.innerHTML = `<section class="location-picker" role="dialog" aria-modal="true" aria-label="${escapeHTML(title)}"><header><div><strong>${escapeHTML(title)}</strong><span>Search your building, area or PIN code, then confirm the exact delivery pin.</span></div><button type="button" class="btn-icon" data-location-close aria-label="Close">&times;</button></header><div class="location-picker-search"><label class="sr-only" for="locationSearchInput">Search location</label><input id="locationSearchInput" type="search" data-location-search autocomplete="off" placeholder="Search building, area or PIN code"><div class="location-search-results" data-location-results hidden role="listbox" aria-label="Location suggestions"></div></div><div class="location-picker-map-wrap"><iframe class="location-picker-google-map" data-location-google-map title="Google Maps location preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><div class="location-picker-map" data-location-map hidden></div><div class="location-picker-map-controls" role="group" aria-label="Map view"><button type="button" class="active" data-location-google>Map preview</button><button type="button" data-location-pin>Adjust exact pin</button></div><button type="button" class="location-picker-gps" data-location-gps>Use my current location</button></div><div class="location-picker-address" data-location-address><strong>Choose a location</strong><span>Search, use your current location, or adjust the pin at the building entrance.</span></div><footer><button type="button" class="btn btn-outline" data-location-cancel>Cancel</button><button type="button" class="btn btn-terracotta" data-location-save disabled>Confirm location</button></footer></section>`;
+            overlay.innerHTML = `<section class="location-picker" role="dialog" aria-modal="true" aria-label="${escapeHTML(title)}"><header><div><strong>${escapeHTML(title)}</strong><span>Search, use GPS, or tap the map at the building entrance. The pin is what we save.</span></div><button type="button" class="btn-icon" data-location-close aria-label="Close">&times;</button></header><div class="location-picker-search"><label class="sr-only" for="locationSearchInput">Search location</label><input id="locationSearchInput" type="search" data-location-search autocomplete="off" placeholder="Search building, area or PIN code"><div class="location-search-results" data-location-results hidden role="listbox" aria-label="Location suggestions"></div></div><div class="location-picker-map-wrap"><iframe class="location-picker-google-map" data-location-google-map title="Google Maps location preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade" hidden></iframe><div class="location-picker-map" data-location-map></div><div class="location-picker-map-controls" role="group" aria-label="Map view"><button type="button" data-location-google>Map preview</button><button type="button" class="active" data-location-pin>Set exact pin</button></div><button type="button" class="location-picker-gps" data-location-gps>Use my current location</button></div><div class="location-picker-address" data-location-address><strong>Tap the exact delivery entrance</strong><span>Tap anywhere on the map or drag the pin. Then review the address and PIN before confirming.</span></div><footer><button type="button" class="btn btn-outline" data-location-cancel>Cancel</button><button type="button" class="btn btn-terracotta" data-location-save disabled>Confirm location</button></footer></section>`;
             document.body.appendChild(overlay);
             const mapElement = overlay.querySelector('[data-location-map]'); const googleMap = overlay.querySelector('[data-location-google-map]'); const status = overlay.querySelector('[data-location-address]'); const save = overlay.querySelector('[data-location-save]'); const searchInput = overlay.querySelector('[data-location-search]'); const searchResults = overlay.querySelector('[data-location-results]');
             const initialLat = usableCoordinate(initialAddress.latitude, -90, 90) ? Number(initialAddress.latitude) : 19.076;
@@ -633,19 +633,21 @@ window.CirvioLocationPicker = {
             overlay.querySelector('[data-location-cancel]').addEventListener('click', () => close());
             overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
             save.addEventListener('click', () => selected && close({ address: selected }));
-            overlay.querySelector('[data-location-gps]').addEventListener('click', async () => {
+            const useCurrentLocation = async () => {
                 status.innerHTML = '<strong>Getting your location...</strong><span>Allow location access when your browser asks.</span>';
                 try {
                     const position = await getDeviceLocation();
                     const { latitude, longitude, accuracy } = position.coords;
                     map.setView([latitude, longitude], 17, { animate: true });
+                    setMapMode('pin');
                     movePin(latitude, longitude);
-                    setMapMode('google');
-                    if (Number.isFinite(accuracy)) status.innerHTML = `<strong>GPS pin found</strong><span>Accuracy about ${Math.round(accuracy)} metres. Confirm or adjust the pin to the correct entrance.</span>`;
+                    if (Number.isFinite(accuracy) && accuracy > 80) status.innerHTML = `<strong>GPS pin found</strong><span>Accuracy is about ${Math.round(accuracy)} metres. Drag the pin to your entrance before confirming.</span>`;
                 } catch (error) { status.innerHTML = `<strong>Location unavailable</strong><span>${escapeHTML(locationErrorMessage(error))}</span>`; }
-            });
+            };
+            overlay.querySelector('[data-location-gps]').addEventListener('click', useCurrentLocation);
             setTimeout(() => map.invalidateSize(), 0);
             if (usableCoordinate(initialAddress.latitude, -90, 90) && usableCoordinate(initialAddress.longitude, -180, 180)) lookup(initialLat, initialLon);
+            if (locateOnOpen) setTimeout(useCurrentLocation, 150);
         });
     }
 };

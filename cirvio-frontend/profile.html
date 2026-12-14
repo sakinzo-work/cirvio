@@ -1040,13 +1040,12 @@
         });
         document.getElementById('useCurrentLocation').addEventListener('click', async () => {
             const status = document.getElementById('currentLocationStatus');
-            status.textContent = 'Getting your current location. Allow location access when asked.';
             try {
-                const position = await window.CirvioLocation.getDeviceLocation();
-                const result = await CirvioAPI.lookupDeliveryLocation(position.coords.latitude, position.coords.longitude);
-                const address = result.deliveryAddress || {};
-                const applied = applyProfileLocation(address);
-                status.textContent = result.addressLookupUnavailable ? 'GPS pin found. Add your building, street, city and PIN code, then save your profile.' : (applied.keptPin ? `GPS pin found. Your entered PIN ${applied.enteredPin} was kept; review the address and PIN code before saving.` : 'Address filled from GPS. Review your flat, building and PIN code, then save your profile.');
+                const current = { buildingName: document.getElementById('setAddressBuilding').value.trim(), line1: document.getElementById('setAddressLine1').value.trim(), line2: document.getElementById('setAddressLine2').value.trim(), landmark: document.getElementById('setAddressLandmark').value.trim(), city: document.getElementById('setAddressCity').value.trim(), state: document.getElementById('setAddressState').value.trim(), pinCode: document.getElementById('setAddressPin').value.trim(), ...(profileDeliveryCoordinates || {}) };
+                const picked = await window.CirvioLocationPicker.open({ title: 'Confirm your current delivery location', initialAddress: current, locateOnOpen: true });
+                if (!picked) return;
+                const applied = applyProfileLocation(picked.address || {});
+                status.textContent = applied.keptPin ? `GPS pin selected. Your verified PIN ${applied.enteredPin} was kept; review the address before saving.` : 'GPS pin selected. Review your flat, building, landmark and PIN code before saving.';
             } catch (error) { status.textContent = window.CirvioLocation?.locationErrorMessage?.(error) || error.message || 'Could not get your location. Choose the pin on the map instead.'; }
         });
         document.getElementById('settingsForm').addEventListener('submit', async (e) => {

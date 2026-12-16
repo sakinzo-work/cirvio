@@ -285,6 +285,10 @@ const CirvioAPI = {
         await this.ensureSession();
         return this.request('/api/auth/me/location-search?q=' + encodeURIComponent(String(query || '').trim()));
     },
+    async mapsConfig() {
+        await this.ensureSession();
+        return this.request('/api/maps/config');
+    },
     async updatePreferences(education, interests, deliveryAddress) {
         await this.ensureSession();
         const data = await this.request('/api/auth/me/preferences', {

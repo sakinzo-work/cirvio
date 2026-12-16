@@ -4,7 +4,9 @@ const { routeDetails } = require('../cirvio-backend/services/delivery-distance')
 async function run() {
     const originalFetch = global.fetch;
     const originalRouter = process.env.DELIVERY_ROUTER_URL;
+    const originalEstimatedFallback = process.env.CIRVIO_ALLOW_ESTIMATED_ROUTE;
     try {
+        process.env.CIRVIO_ALLOW_ESTIMATED_ROUTE = 'true';
         process.env.DELIVERY_ROUTER_URL = 'https://route-test.invalid/route/v1/driving';
         let calls = 0;
         global.fetch = async url => {
@@ -27,6 +29,8 @@ async function run() {
         global.fetch = originalFetch;
         if (originalRouter === undefined) delete process.env.DELIVERY_ROUTER_URL;
         else process.env.DELIVERY_ROUTER_URL = originalRouter;
+        if (originalEstimatedFallback === undefined) delete process.env.CIRVIO_ALLOW_ESTIMATED_ROUTE;
+        else process.env.CIRVIO_ALLOW_ESTIMATED_ROUTE = originalEstimatedFallback;
     }
 }
 

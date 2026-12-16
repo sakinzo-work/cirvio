@@ -12,6 +12,7 @@ const messageRoutes = require('./routes/messages');
 const adminRoutes = require('./routes/admin');
 const notificationRoutes = require('./routes/notifications');
 const addressRoutes = require('./routes/addresses');
+const mapsRoutes = require('./routes/maps');
 
 const app = express();
 
@@ -40,6 +41,7 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/addresses', addressRoutes);
+app.use('/api/maps', mapsRoutes);
 
 // serve the admin panel (static HTML/CSS/JS) at /admin
 app.use('/admin', express.static(path.join(__dirname, 'admin-panel'), {

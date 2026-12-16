@@ -30,6 +30,7 @@ function normalise(input = {}, existing = null) {
         line1: clean(input.line1), line2: clean(input.line2), landmark: clean(input.landmark, 120), city: clean(input.city, 100), district: clean(input.district, 100), state: clean(input.state, 100), country: clean(input.country || 'India', 80),
         pinCode: preserveVerifiedPin ? existing.pinCode : pinCode, pinCodeSource: source, pinCodeVerified: requestedSource === 'verified_manual' || Boolean(input.pinCodeVerified),
         latitude, longitude, formattedAddress: clean(input.formattedAddress, 700) || asText({ ...input, pinCode: preserveVerifiedPin ? existing.pinCode : pinCode }),
+        placeId: clean(input.placeId, 220), nearbyLocation: clean(input.nearbyLocation, 160), deliveryInstructions: clean(input.deliveryInstructions, 500),
         verificationStatus: input.verificationStatus === 'verified' ? 'verified' : (existing?.verificationStatus || 'pending')
     };
     if (result.pinCodeVerified) result.pinCodeVerifiedAt = existing?.pinCodeVerifiedAt || new Date();

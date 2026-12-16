@@ -12,6 +12,8 @@ function createDeliveryError(message, status = 400) {
     const error = new Error(message); error.status = status; return error;
 }
 function cacheKey(address, pinCode) { return `${tidy(address).toLowerCase()}|${String(pinCode || '').trim()}`; }
+function googleServerKey() { return String(process.env.GOOGLE_MAPS_SERVER_KEY || '').trim(); }
+function googleEnabled() { return Boolean(googleServerKey()); }
 
 async function requestJson(url, options = {}) {
     if (typeof fetch !== 'function') throw createDeliveryError('Delivery route service is unavailable. Please try again shortly.', 503);
@@ -33,6 +35,17 @@ async function geocodeAddress(address, pinCode) {
     const key = cacheKey(fullAddress, pinCode);
     const cached = geocodeCache.get(key);
     if (cached && cached.expiresAt > Date.now()) return cached.point;
+    if (googleEnabled()) {
+        const params = new URLSearchParams({ address: `${fullAddress}, ${pinCode || ''}, India`, region: 'in', key: googleServerKey() });
+        const google = await requestJson(`https://maps.googleapis.com/maps/api/geocode/json?${params.toString()}`);
+        const point = google?.results?.[0]?.geometry?.location;
+        if (point && validCoordinate(point.lat) && validCoordinate(point.lng)) {
+            const result = { lat: Number(point.lat), lon: Number(point.lng) };
+            geocodeCache.set(key, { point: result, expiresAt: Date.now() + GEOCODE_CACHE_TTL_MS });
+            return result;
+        }
+        throw createDeliveryError('Google Maps could not locate this address. Check the area, landmark and PIN code.');
+    }
     const endpoint = String(process.env.DELIVERY_GEOCODER_URL || 'https://nominatim.openstreetmap.org/search').replace(/\/$/, '');
     const params = new URLSearchParams({ format: 'jsonv2', limit: '1', countrycodes: 'in', q: `${fullAddress}, ${pinCode}, India` });
     const results = await requestJson(`${endpoint}?${params.toString()}`, { headers: { Accept: 'application/json', 'User-Agent': process.env.DELIVERY_USER_AGENT || 'CIRVIO delivery calculator' } });
@@ -41,6 +54,44 @@ async function geocodeAddress(address, pinCode) {
     const point = { lat: Number(result.lat), lon: Number(result.lon) };
     geocodeCache.set(key, { point, expiresAt: Date.now() + GEOCODE_CACHE_TTL_MS });
     return point;
+}
+
+function decodeGooglePolyline(encoded = '') {
+    const points = []; let index = 0; let lat = 0; let lon = 0;
+    while (index < encoded.length) {
+        let shift = 0; let result = 0; let byte;
+        do { byte = encoded.charCodeAt(index++) - 63; result |= (byte & 0x1f) << shift; shift += 5; } while (byte >= 0x20 && index < encoded.length);
+        lat += result & 1 ? ~(result >> 1) : (result >> 1);
+        shift = 0; result = 0;
+        do { byte = encoded.charCodeAt(index++) - 63; result |= (byte & 0x1f) << shift; shift += 5; } while (byte >= 0x20 && index < encoded.length);
+        lon += result & 1 ? ~(result >> 1) : (result >> 1);
+        points.push([lon / 1e5, lat / 1e5]);
+    }
+    return points;
+}
+
+async function googleRouteDetails(origin, destination) {
+    const response = await requestJson('https://routes.googleapis.com/directions/v2:computeRoutes', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Goog-Api-Key': googleServerKey(),
+            'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline'
+        },
+        body: JSON.stringify({
+            origin: { location: { latLng: { latitude: origin.lat, longitude: origin.lon } } },
+            destination: { location: { latLng: { latitude: destination.lat, longitude: destination.lon } } },
+            travelMode: 'DRIVE', routingPreference: 'TRAFFIC_UNAWARE', polylineQuality: 'HIGH_QUALITY', computeAlternativeRoutes: false
+        })
+    });
+    const route = response?.routes?.[0]; const meters = Number(route?.distanceMeters);
+    if (!Number.isFinite(meters) || meters <= 0) throw createDeliveryError('Google Maps could not find a drivable delivery route.', 503);
+    const durationSeconds = Number(String(route.duration || '').replace('s', ''));
+    return {
+        distanceKm: Math.round((meters / 1000) * 100) / 100,
+        durationSeconds: Number.isFinite(durationSeconds) ? Math.round(durationSeconds) : null,
+        origin, destination, geometry: decodeGooglePolyline(route?.polyline?.encodedPolyline || ''), estimated: false, provider: 'google-routes'
+    };
 }
 
 async function routeDetails({ originAddress, originPinCode, destinationAddress, destinationPinCode, originLatitude, originLongitude, destinationLatitude, destinationLongitude }) {
@@ -52,6 +103,13 @@ async function routeDetails({ originAddress, originPinCode, destinationAddress, 
         exactPoint(originLatitude, originLongitude) || geocodeAddress(originAddress, originPinCode),
         exactPoint(destinationLatitude, destinationLongitude) || geocodeAddress(destinationAddress, destinationPinCode)
     ]);
+    if (googleEnabled()) {
+        try { return await googleRouteDetails(origin, destination); } catch (error) {
+            // A verified road router is still better than a straight-line price if
+            // Google is temporarily unavailable. The response stays labelled by provider.
+            var googleRouteError = error;
+        }
+    }
     // Public routing servers occasionally time out. Try an alternate OSRM service
     // before falling back to a clearly marked distance estimate, so checkout does
     // not fail just because one public route host is temporarily busy.
@@ -70,12 +128,16 @@ async function routeDetails({ originAddress, originPinCode, destinationAddress, 
             const geometry = Array.isArray(route?.routes?.[0]?.geometry?.coordinates)
                 ? route.routes[0].geometry.coordinates.filter(point => Array.isArray(point) && validCoordinate(point[0]) && validCoordinate(point[1])).map(([lon, lat]) => [Number(lon), Number(lat)])
                 : [];
-            return { distanceKm: Math.round((meters / 1000) * 100) / 100, origin, destination, geometry, estimated: false };
+            return { distanceKm: Math.round((meters / 1000) * 100) / 100, durationSeconds: null, origin, destination, geometry, estimated: false, provider: 'osrm-fallback' };
         } catch (error) { lastError = error; }
     }
 
-    // Both pins are exact GPS coordinates. Keep an estimated route visible for
-    // the customer and operations team until the external road router recovers.
+    // Production pricing never uses a straight-line estimate. A test-only
+    // opt-in keeps the router outage fixture deterministic without weakening
+    // checkout accuracy in a deployed app.
+    if (process.env.CIRVIO_ALLOW_ESTIMATED_ROUTE !== 'true') {
+        throw lastError || googleRouteError || createDeliveryError('A verified road route could not be calculated. Delivery needs manual review.', 503);
+    }
     const toRadians = value => Number(value) * Math.PI / 180;
     const earthKm = 6371;
     const latDelta = toRadians(destination.lat - origin.lat);
@@ -88,7 +150,21 @@ async function routeDetails({ originAddress, originPinCode, destinationAddress, 
             origin, destination, geometry: [[origin.lon, origin.lat], [destination.lon, destination.lat]], estimated: true
         };
     }
-    throw lastError || createDeliveryError('A delivery route could not be calculated for these addresses. Check both addresses and try again.');
+    throw lastError || googleRouteError || createDeliveryError('A delivery route could not be calculated for these addresses. Check both addresses and try again.');
+}
+
+function googleComponent(components = [], type) {
+    return components.find(component => Array.isArray(component.types) && component.types.includes(type))?.long_name || '';
+}
+function normaliseGoogleAddress(result = {}, latitude, longitude) {
+    const components = result.address_components || [];
+    const streetNumber = googleComponent(components, 'street_number'); const route = googleComponent(components, 'route');
+    const locality = googleComponent(components, 'locality') || googleComponent(components, 'sublocality_level_1') || googleComponent(components, 'administrative_area_level_2');
+    return {
+        buildingName: '', line1: [streetNumber, route].filter(Boolean).join(', ') || locality, line2: googleComponent(components, 'sublocality_level_1'), landmark: '',
+        city: locality, district: googleComponent(components, 'administrative_area_level_2'), state: googleComponent(components, 'administrative_area_level_1'), country: googleComponent(components, 'country') || 'India',
+        pinCode: googleComponent(components, 'postal_code'), latitude: Number(latitude), longitude: Number(longitude), placeId: tidy(result.place_id), formattedAddress: tidy(result.formatted_address), geocodedAt: new Date()
+    };
 }
 
 async function routeDistanceKm(details) {
@@ -118,6 +194,13 @@ function normaliseGeocoderAddress(result = {}, latitude, longitude) {
 async function searchLocations(query, { limit = 5 } = {}) {
     const search = tidy(query);
     if (search.length < 3) throw createDeliveryError('Enter at least 3 characters to search for a building, area or PIN code.');
+    if (googleEnabled()) {
+        const params = new URLSearchParams({ address: `${search}, India`, region: 'in', key: googleServerKey() });
+        const google = await requestJson(`https://maps.googleapis.com/maps/api/geocode/json?${params.toString()}`);
+        return (google?.results || []).slice(0, Math.min(Math.max(Number(limit) || 5, 1), 8)).map(result => {
+            const point = result?.geometry?.location || {}; return { ...normaliseGoogleAddress(result, point.lat, point.lng), displayName: tidy(result.formatted_address) };
+        }).filter(item => validCoordinate(item.latitude) && validCoordinate(item.longitude) && item.displayName);
+    }
     const endpoint = String(process.env.DELIVERY_GEOCODER_URL || 'https://nominatim.openstreetmap.org/search').replace(/\/$/, '');
     const params = new URLSearchParams({ format: 'jsonv2', addressdetails: '1', namedetails: '1', limit: String(Math.min(Math.max(Number(limit) || 5, 1), 8)), countrycodes: 'in', q: `${search}, India` });
     const results = await requestJson(`${endpoint}?${params.toString()}`, { headers: { Accept: 'application/json', 'User-Agent': process.env.DELIVERY_USER_AGENT || 'CIRVIO delivery calculator' } });
@@ -134,6 +217,15 @@ async function reverseGeocodeLocation(latitude, longitude) {
     const lon = Number(longitude);
     if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
         throw createDeliveryError('Your current location is invalid. Please try again.');
+    }
+    if (googleEnabled()) {
+        const params = new URLSearchParams({ latlng: `${lat},${lon}`, region: 'in', key: googleServerKey() });
+        const google = await requestJson(`https://maps.googleapis.com/maps/api/geocode/json?${params.toString()}`);
+        const first = google?.results?.[0];
+        if (!first) throw createDeliveryError('Google Maps could not identify this location. Move the pin or enter the address manually.');
+        const deliveryAddress = normaliseGoogleAddress(first, lat, lon);
+        if (!deliveryAddress.city || !deliveryAddress.state) throw createDeliveryError('Google Maps returned an incomplete address. Move the pin or enter the address manually.');
+        return deliveryAddress;
     }
     const endpoint = String(process.env.DELIVERY_REVERSE_GEOCODER_URL || 'https://nominatim.openstreetmap.org/reverse').replace(/\/$/, '');
     const params = new URLSearchParams({ format: 'jsonv2', addressdetails: '1', namedetails: '1', zoom: '18', lat: String(lat), lon: String(lon) });

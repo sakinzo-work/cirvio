@@ -3132,6 +3132,8 @@ footer {
 .location-picker-address span { margin-top: 4px; font-size: .76rem; }
 .location-picker footer { border-top: 1px solid var(--border); background: #fffdf8; }
 .location-picker footer .btn { min-height: 40px; }
+/* Google Places renders outside the picker; it must remain above the dialog. */
+.pac-container { z-index: 1100 !important; border: 1px solid var(--border); border-radius: 0 0 12px 12px; box-shadow: 0 12px 24px rgba(32,43,27,.18); font-family: var(--font-body); }
 
 .delivery-choice-overlay { position: fixed; z-index: 910; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(37, 42, 36, .56); }
 .delivery-choice { position: relative; width: min(460px, 100%); padding: 25px; border: 1px solid var(--border); border-radius: 20px; background: var(--ivory); box-shadow: 0 24px 60px rgba(36, 41, 30, .28); }

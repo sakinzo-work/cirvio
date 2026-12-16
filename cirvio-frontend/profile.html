@@ -367,7 +367,8 @@
                             <div class="field-group"><label for="setAddressBuilding">Building / society name <span class="optional">Optional</span></label><input type="text" id="setAddressBuilding" maxlength="160" autocomplete="organization" placeholder="Building, society or campus name"></div>
                             <div class="field-row"><div class="field-group"><label for="setAddressUnit">Flat / house / shop number</label><input type="text" id="setAddressUnit" maxlength="80" autocomplete="address-line1" placeholder="Flat, house or shop number"></div><div class="field-group"><label for="setAddressFloor">Floor <span class="optional">Optional</span></label><input type="text" id="setAddressFloor" maxlength="40" placeholder="Floor, wing or block"></div></div>
                             <div class="field-group"><label for="setAddressLine1">Flat / house number and street</label><input type="text" id="setAddressLine1" maxlength="180" autocomplete="address-line1" placeholder="Flat no., house no., street" required></div>
-                            <div class="field-row"><div class="field-group"><label for="setAddressLine2">Area / locality</label><input type="text" id="setAddressLine2" maxlength="180" autocomplete="address-line2"></div><div class="field-group"><label for="setAddressLandmark">Landmark</label><input type="text" id="setAddressLandmark" maxlength="120"></div></div>
+                            <div class="field-row"><div class="field-group"><label for="setAddressLine2">Area / locality</label><input type="text" id="setAddressLine2" maxlength="180" autocomplete="address-line2"></div><div class="field-group"><label for="setAddressLandmark">Landmark</label><input type="text" id="setAddressLandmark" maxlength="120" placeholder="Near metro, school or shop"></div></div>
+                            <div class="field-row"><div class="field-group"><label for="setAddressNearby">Nearby location <span class="optional">Optional</span></label><input type="text" id="setAddressNearby" maxlength="160" placeholder="Helpful area or landmark name"></div><div class="field-group"><label for="setAddressInstructions">Delivery instructions <span class="optional">Optional</span></label><input type="text" id="setAddressInstructions" maxlength="500" placeholder="Gate, call preference or drop-off note"></div></div>
                             <div class="field-row"><div class="field-group"><label for="setAddressCity">City</label><input type="text" id="setAddressCity" maxlength="100" autocomplete="address-level2" required></div><div class="field-group"><label for="setAddressDistrict">District <span class="optional">Optional</span></label><input type="text" id="setAddressDistrict" maxlength="100" autocomplete="address-level2"></div><div class="field-group"><label for="setAddressState">State</label><input type="text" id="setAddressState" maxlength="100" autocomplete="address-level1" required></div></div>
                             <div class="field-row"><div class="field-group"><label for="setAddressPin">PIN code</label><input type="text" id="setAddressPin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="postal-code" required><label class="check-line"><input type="checkbox" id="setAddressPinVerified"> I have checked this PIN code</label></div><div class="field-group"><label for="setAddressCountry">Country</label><input type="text" id="setAddressCountry" maxlength="80" value="India" autocomplete="country-name"></div></div>
                             <div class="address-location-action"><button type="button" class="btn btn-terracotta" id="chooseAddressOnMap">Set precise delivery pin</button><button type="button" class="btn btn-outline" id="useCurrentLocation">Use my current location</button><p id="currentLocationStatus" class="form-sub" role="status" aria-live="polite">Use your phone location or move the map pin to your entrance. CIRVIO fills the address; then confirm your flat, building and PIN code.</p></div>
@@ -546,12 +547,12 @@
         }
 
         function populateAddressForm(address = {}) {
-            const fields = { setAddressLabel: 'label', setAddressType: 'addressType', setAddressFullName: 'fullName', setAddressPhone: 'phone', setAddressBuilding: 'buildingName', setAddressUnit: 'unit', setAddressFloor: 'floor', setAddressLine1: 'line1', setAddressLine2: 'line2', setAddressLandmark: 'landmark', setAddressCity: 'city', setAddressDistrict: 'district', setAddressState: 'state', setAddressPin: 'pinCode', setAddressCountry: 'country' };
+            const fields = { setAddressLabel: 'label', setAddressType: 'addressType', setAddressFullName: 'fullName', setAddressPhone: 'phone', setAddressBuilding: 'buildingName', setAddressUnit: 'unit', setAddressFloor: 'floor', setAddressLine1: 'line1', setAddressLine2: 'line2', setAddressLandmark: 'landmark', setAddressNearby: 'nearbyLocation', setAddressInstructions: 'deliveryInstructions', setAddressCity: 'city', setAddressDistrict: 'district', setAddressState: 'state', setAddressPin: 'pinCode', setAddressCountry: 'country' };
             Object.entries(fields).forEach(([id, key]) => { const element = document.getElementById(id); if (element) element.value = address[key] || (key === 'addressType' ? 'home' : key === 'country' ? 'India' : ''); });
             document.getElementById('setAddressPinVerified').checked = Boolean(address.pinCodeVerified);
             document.getElementById('setAddressDefault').checked = address.isDefault !== false;
             document.getElementById('setAddressSellerPickup').checked = false;
-            profileDeliveryCoordinates = Number.isFinite(Number(address.latitude)) && Number.isFinite(Number(address.longitude)) ? { latitude: Number(address.latitude), longitude: Number(address.longitude), geocodedAt: address.geocodedAt || new Date().toISOString() } : null;
+            profileDeliveryCoordinates = Number.isFinite(Number(address.latitude)) && Number.isFinite(Number(address.longitude)) ? { latitude: Number(address.latitude), longitude: Number(address.longitude), placeId: address.placeId || '', formattedAddress: address.formattedAddress || '', geocodedAt: address.geocodedAt || new Date().toISOString() } : null;
         }
         function renderAddressSelect() {
             const select = document.getElementById('savedAddressSelect'); if (!select) return;
@@ -610,7 +611,7 @@
             document.getElementById('setPhone').value = profileIsPublic ? '' : (p.phone || '');
             const address = p.deliveryAddress || {};
             const hasSavedCoordinate = (value, min, max) => value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max;
-            profileDeliveryCoordinates = hasSavedCoordinate(address.latitude, -90, 90) && hasSavedCoordinate(address.longitude, -180, 180) ? { latitude: Number(address.latitude), longitude: Number(address.longitude), geocodedAt: address.geocodedAt || new Date().toISOString() } : null;
+            profileDeliveryCoordinates = hasSavedCoordinate(address.latitude, -90, 90) && hasSavedCoordinate(address.longitude, -180, 180) ? { latitude: Number(address.latitude), longitude: Number(address.longitude), placeId: address.placeId || '', formattedAddress: address.formattedAddress || '', geocodedAt: address.geocodedAt || new Date().toISOString() } : null;
             document.getElementById('setAddressBuilding').value = profileIsPublic ? '' : (address.buildingName || '');
             document.getElementById('setAddressLine1').value = profileIsPublic ? '' : (address.line1 || '');
             document.getElementById('setAddressLine2').value = profileIsPublic ? '' : (address.line2 || '');
@@ -1006,7 +1007,7 @@
         });
 
         /* ---------- settings form ---------- */
-        const applyProfileLocation = (address = {}, { keepEnteredPin = true } = {}) => {
+        const applyProfileLocation = (address = {}, { keepEnteredPin = true, keepManualFields = true } = {}) => {
             const fields = { setAddressBuilding: 'buildingName', setAddressLine1: 'line1', setAddressLine2: 'line2', setAddressLandmark: 'landmark', setAddressCity: 'city', setAddressDistrict: 'district', setAddressState: 'state', setAddressCountry: 'country', setAddressPin: 'pinCode' };
             const enteredPin = document.getElementById('setAddressPin').value.trim();
             const incomingPin = String(address.pinCode || '').trim();
@@ -1015,9 +1016,10 @@
             const keepPin = keepEnteredPin && /^\d{6}$/.test(enteredPin) && enteredPin !== incomingPin;
             Object.entries(fields).forEach(([id, key]) => {
                 if (key === 'pinCode' && keepPin) return;
-                if (address[key]) document.getElementById(id).value = address[key];
+                const element = document.getElementById(id);
+                if (address[key] && (!keepManualFields || !element.value.trim())) element.value = address[key];
             });
-            profileDeliveryCoordinates = { latitude: address.latitude, longitude: address.longitude, geocodedAt: address.geocodedAt || new Date().toISOString() };
+            profileDeliveryCoordinates = { latitude: address.latitude, longitude: address.longitude, placeId: address.placeId || '', formattedAddress: address.formattedAddress || '', geocodedAt: address.geocodedAt || new Date().toISOString() };
             if (!keepPin && incomingPin) document.getElementById('setAddressPinVerified').checked = false;
             return { keptPin: keepPin, enteredPin, incomingPin };
         };
@@ -1064,7 +1066,7 @@
             p.email = document.getElementById('setEmail').value.trim();
             p.phone = document.getElementById('setPhone').value.trim();
             p.deliveryAddress = {
-                buildingName: document.getElementById('setAddressBuilding').value.trim(), unit: document.getElementById('setAddressUnit').value.trim(), floor: document.getElementById('setAddressFloor').value.trim(),
+                buildingName: document.getElementById('setAddressBuilding').value.trim(), unit: document.getElementById('setAddressUnit').value.trim(), floor: document.getElementById('setAddressFloor').value.trim(), nearbyLocation: document.getElementById('setAddressNearby').value.trim(), deliveryInstructions: document.getElementById('setAddressInstructions').value.trim(),
                 line1: document.getElementById('setAddressLine1').value.trim(), line2: document.getElementById('setAddressLine2').value.trim(), landmark: document.getElementById('setAddressLandmark').value.trim(),
                 city: document.getElementById('setAddressCity').value.trim(), district: document.getElementById('setAddressDistrict').value.trim(), state: document.getElementById('setAddressState').value.trim(), country: document.getElementById('setAddressCountry').value.trim() || 'India', pinCode: document.getElementById('setAddressPin').value.trim(), ...(profileDeliveryCoordinates || {})
             };

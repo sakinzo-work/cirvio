@@ -25,6 +25,9 @@ const addressSchema = new mongoose.Schema({
     latitude: { type: Number, min: -90, max: 90, required: true },
     longitude: { type: Number, min: -180, max: 180, required: true },
     formattedAddress: { type: String, trim: true, maxlength: 700, default: '' },
+    placeId: { type: String, trim: true, maxlength: 220, default: '' },
+    nearbyLocation: { type: String, trim: true, maxlength: 160, default: '' },
+    deliveryInstructions: { type: String, trim: true, maxlength: 500, default: '' },
     verificationStatus: { type: String, enum: ['pending', 'verified', 'needs-review'], default: 'pending' },
     isDefault: { type: Boolean, default: false, index: true }
 }, { timestamps: true });

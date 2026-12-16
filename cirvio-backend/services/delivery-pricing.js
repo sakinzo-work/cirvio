@@ -39,19 +39,19 @@ function quoteSegment(segment, rules) {
     if (localFee !== null) {
         return {
             seller: segment.seller || null, type: 'local', quoteStatus: 'calculated', routeDistanceKm: distanceKm,
-            shipmentWeightKg, routeEstimated: Boolean(segment.routeEstimated), baseFee: localFee, handlingFee: 0, actualCourierRate: null, deliveryDiscount: 0, finalFee: localFee
+            shipmentWeightKg, routeEstimated: Boolean(segment.routeEstimated), routeDurationSeconds: Number(segment.routeDurationSeconds) || null, routingProvider: String(segment.routingProvider || ''), baseFee: localFee, handlingFee: 0, actualCourierRate: null, deliveryDiscount: 0, finalFee: localFee
         };
     }
     const courier = courierBaseFee(shipmentWeightKg, rules);
     if (courier.quoteStatus === 'needs-courier-quote') {
         return {
             seller: segment.seller || null, type: 'courier', quoteStatus: 'needs-courier-quote', routeDistanceKm: distanceKm,
-            shipmentWeightKg, routeEstimated: Boolean(segment.routeEstimated), baseFee: null, handlingFee: rules.courierHandlingFee, actualCourierRate: null, deliveryDiscount: 0, finalFee: null
+            shipmentWeightKg, routeEstimated: Boolean(segment.routeEstimated), routeDurationSeconds: Number(segment.routeDurationSeconds) || null, routingProvider: String(segment.routingProvider || ''), baseFee: null, handlingFee: rules.courierHandlingFee, actualCourierRate: null, deliveryDiscount: 0, finalFee: null
         };
     }
     return {
         seller: segment.seller || null, type: 'courier', quoteStatus: 'calculated', routeDistanceKm: distanceKm,
-        shipmentWeightKg, routeEstimated: Boolean(segment.routeEstimated), baseFee: courier.baseFee, handlingFee: 0, actualCourierRate: null, deliveryDiscount: 0, finalFee: courier.baseFee
+        shipmentWeightKg, routeEstimated: Boolean(segment.routeEstimated), routeDurationSeconds: Number(segment.routeDurationSeconds) || null, routingProvider: String(segment.routingProvider || ''), baseFee: courier.baseFee, handlingFee: 0, actualCourierRate: null, deliveryDiscount: 0, finalFee: courier.baseFee
     };
 }
 

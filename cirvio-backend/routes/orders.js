@@ -97,15 +97,18 @@ async function priceQuote(orderItems, delivery) {
             originLatitude: shipment.pickupLatitude, originLongitude: shipment.pickupLongitude,
             destinationLatitude: delivery.latitude, destinationLongitude: delivery.longitude
         });
-        return { seller: shipment.seller, shipmentWeightKg: shipment.shipmentWeightKg, distanceKm: route.distanceKm, routeEstimated: Boolean(route.estimated) };
+        return { seller: shipment.seller, shipmentWeightKg: shipment.shipmentWeightKg, distanceKm: route.distanceKm, routeEstimated: Boolean(route.estimated), routeDurationSeconds: route.durationSeconds || null, routingProvider: route.provider || '' };
     }));
     const rules = await getDeliveryRules();
-    return { ...calculateDelivery({
+    const quote = calculateDelivery({
         subtotal: orderItems.reduce((total, item) => total + Number(item.price || 0) * Number(item.qty || 1), 0),
         shipmentWeightKg: orderItems.reduce((total, item) => total + positiveWeight(item.shippingWeightKg) * Number(item.qty || 1), 0),
         deliveryPinCode: delivery.pinCode,
         routeSegments, rules
-    }), destinationLatitude: delivery.latitude, destinationLongitude: delivery.longitude, rateSnapshot: rules };
+    });
+    const durations = routeSegments.map(segment => Number(segment.routeDurationSeconds)).filter(Number.isFinite);
+    const providers = [...new Set(routeSegments.map(segment => String(segment.routingProvider || '')).filter(Boolean))];
+    return { ...quote, destinationLatitude: delivery.latitude, destinationLongitude: delivery.longitude, routeDurationSeconds: durations.length ? durations.reduce((sum, duration) => sum + duration, 0) : null, routingProvider: providers.join(',') || '', rateSnapshot: rules };
 }
 
 async function createOutboundShipments(order, orderItems, deliveryInput, delivery) {
@@ -128,7 +131,7 @@ async function createOutboundShipments(order, orderItems, deliveryInput, deliver
                 direction: 'outbound', order: order._id, seller: group.seller, buyer: order.buyer,
                 pickupSnapshot: { address: item.sourcePickupAddress, pinCode: item.sourcePinCode, latitude: item.sourcePickupLatitude, longitude: item.sourcePickupLongitude },
                 deliverySnapshot: { address: deliveryInput.address, pinCode: deliveryInput.pinCode, latitude: deliveryInput.latitude, longitude: deliveryInput.longitude },
-                routeDistanceKm: segment.routeDistanceKm || 0, routeEstimated: Boolean(segment.routeEstimated), shipmentWeightKg: group.weight,
+                routeDistanceKm: segment.routeDistanceKm || 0, routeEstimated: Boolean(segment.routeEstimated), routeDurationSeconds: segment.routeDurationSeconds || null, routingProvider: segment.routingProvider || '', routeCalculatedAt: delivery.calculatedAt || new Date(), shipmentWeightKg: group.weight,
                 rateSnapshot: { rules: delivery.rateSnapshot, segment }, estimatedCost: segment.baseFee, handlingFee: segment.handlingFee || 0,
                 deliveryAmountCollected: segment.finalFee || 0, deliveryDiscount: segment.deliveryDiscount || 0, finalCharge: segment.finalFee,
                 calculationStatus: segment.quoteStatus || 'calculated', shipmentStatus: 'pending'

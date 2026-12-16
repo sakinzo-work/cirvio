@@ -9,6 +9,8 @@ function quote(input) {
 const local = quote({});
 assert.equal(local.type, 'local'); assert.equal(local.baseFee, 49); assert.equal(local.finalFee, 49);
 assert.equal(local.routeDistanceKm, 1.5);
+const sameLocation = quote({ routeSegments: [{ seller: 'seller-a', shipmentWeightKg: 0.5, distanceKm: 0 }] });
+assert.equal(sameLocation.finalFee, 49); assert.equal(sameLocation.routeDistanceKm, 0);
 assert.equal(localBaseFee(2.01), 69); assert.equal(localBaseFee(6.4), 89); assert.equal(localBaseFee(14.8), 149);
 const midLocal = quote({ routeSegments: [{ seller: 'seller-a', shipmentWeightKg: 0.5, distanceKm: 6.4 }] });
 assert.equal(midLocal.type, 'local'); assert.equal(midLocal.baseFee, 89);

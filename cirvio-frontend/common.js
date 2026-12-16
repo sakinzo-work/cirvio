@@ -734,12 +734,12 @@ function renderCartCostSummary(quote) {
         deliveryCost.textContent = 'Courier quote required';
         grandTotal.textContent = 'Shown after quote';
     } else {
-        deliveryCost.textContent = 'Calculatingâ€¦';
-        grandTotal.textContent = 'â€”';
+        deliveryCost.textContent = 'Calculating\u2026';
+        grandTotal.textContent = '\u2014';
     }
     if (button && !cartOrderPending) {
         button.disabled = !canPlaceOrder;
-        button.textContent = canPlaceOrder ? `Place Order Â· ${rupees(subtotal + Number(quote.finalFee))}` : 'Calculate delivery to continue';
+        button.textContent = canPlaceOrder ? `Place Order \u00b7 ${rupees(subtotal + Number(quote.finalFee))}` : 'Calculate delivery to continue';
     }
 }
 function renderDeliveryEstimate(quote, message = '') {
@@ -867,9 +867,9 @@ function renderCartDrawer() {
       <img src="${it.img}" alt="${it.title}">
       <div class="cd-item-info">
         <div class="cd-item-title">${it.title}</div>
-        <div class="cd-item-price">${it.price === 0 ? 'Free' : 'â‚¹' + it.price}</div>
+        <div class="cd-item-price">${it.price === 0 ? 'Free' : '\u20b9' + it.price}</div>
         <div class="cd-qty">
-          <button data-cart-dec="${it.id}" aria-label="Decrease quantity">âˆ’</button>
+          <button data-cart-dec="${it.id}" aria-label="Decrease quantity">\u2212</button>
           <span>${it.qty}</span>
           <span class="cd-single-copy">One copy</span>
         </div>

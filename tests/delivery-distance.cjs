@@ -19,6 +19,13 @@ async function run() {
         assert.equal(routed.estimated, false);
         assert.equal(calls, 2, 'uses the alternate public router after a failed host');
 
+        let sameLocationCalls = 0;
+        global.fetch = async () => { sameLocationCalls += 1; throw new Error('same location should not call an external router'); };
+        const sameLocation = await routeDetails({ originLatitude: 19.076, originLongitude: 72.8777, destinationLatitude: 19.076, destinationLongitude: 72.8777 });
+        assert.equal(sameLocation.distanceKm, 0);
+        assert.equal(sameLocation.provider, 'same-location');
+        assert.equal(sameLocationCalls, 0);
+
         global.fetch = async () => { throw new Error('all route hosts unavailable'); };
         const estimated = await routeDetails({ originLatitude: 19.05, originLongitude: 72.80, destinationLatitude: 19.09, destinationLongitude: 72.85 });
         assert.equal(estimated.estimated, true);

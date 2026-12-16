@@ -3,13 +3,14 @@ const COURIER_HANDLING_FEE = DEFAULT_RULES.courierHandlingFee;
 
 function money(value, rules = DEFAULT_RULES) { const number = Number(value) || 0; return rules.rounding === 'nearest-rupee' ? Math.round(number) : Math.round(number * 100) / 100; }
 function positive(value) { const number = Number(value); return Number.isFinite(number) && number > 0 ? number : 0; }
+function hasRouteDistance(value) { return value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0; }
 function normalizePinCode(value) { return String(value || '').trim().replace(/\s+/g, ''); }
 function validPinCode(value) { return /^\d{6}$/.test(normalizePinCode(value)); }
 function readableDistance(value) { return money(value); }
 
 function localBaseFee(distanceKm, rules = DEFAULT_RULES) {
-    const distance = positive(distanceKm);
-    if (!distance) throw new Error('Route distance is required to calculate local delivery');
+    if (!hasRouteDistance(distanceKm)) throw new Error('Route distance is required to calculate local delivery');
+    const distance = Number(distanceKm);
     const slab = rules.localRates.find(item => distance <= item.upToKm);
     if (slab) return slab.fee;
     return null;
@@ -31,9 +32,9 @@ function discountFor({ subtotal, weightKg, charge, rules = DEFAULT_RULES }) {
 }
 
 function quoteSegment(segment, rules) {
+    if (!hasRouteDistance(segment.distanceKm)) throw new Error('Route distance is required to calculate delivery');
     const distanceKm = readableDistance(segment.distanceKm);
     const shipmentWeightKg = money(segment.shipmentWeightKg);
-    if (!positive(distanceKm)) throw new Error('Route distance is required to calculate delivery');
     if (!positive(shipmentWeightKg)) throw new Error('Shipment weight is required to calculate delivery');
     const localFee = localBaseFee(distanceKm, rules);
     if (localFee !== null) {

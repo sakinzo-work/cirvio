@@ -103,6 +103,12 @@ async function routeDetails({ originAddress, originPinCode, destinationAddress, 
         exactPoint(originLatitude, originLongitude) || geocodeAddress(originAddress, originPinCode),
         exactPoint(destinationLatitude, destinationLongitude) || geocodeAddress(destinationAddress, destinationPinCode)
     ]);
+    // The buyer and seller can share one building entrance, or nearby pins can
+    // snap to the same road point. That is a valid local delivery, not a
+    // missing route: the minimum local slab should apply at checkout.
+    if (Math.abs(origin.lat - destination.lat) < 0.000001 && Math.abs(origin.lon - destination.lon) < 0.000001) {
+        return { distanceKm: 0, durationSeconds: 0, origin, destination, geometry: [[origin.lon, origin.lat]], estimated: false, provider: 'same-location' };
+    }
     if (googleEnabled()) {
         try { return await googleRouteDetails(origin, destination); } catch (error) {
             // A verified road router is still better than a straight-line price if

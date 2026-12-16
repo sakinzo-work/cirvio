@@ -1,5 +1,5 @@
 /* ============================================================
-   CIRVIO — shared header / footer / nav behaviour
+   CIRVIO â€” shared header / footer / nav behaviour
    Loaded on every page so navigation, search, wishlist and the
    mobile menu behave identically site-wide.
 ============================================================ */
@@ -49,10 +49,10 @@ const CirvioStore = {
 
     /* ---------- CIRVIO review/approval reasons (used when a listing is declined) ---------- */
     REJECT_REASONS: [
-        'Photos are unclear — please upload sharper, well-lit images of the item.',
-        'Listing title and description don\u2019t match — please double check the details.',
-        'Price seems inconsistent with the condition described — please review it.',
-        'Category or condition details are missing — please fill these in fully.',
+        'Photos are unclear â€” please upload sharper, well-lit images of the item.',
+        'Listing title and description don\u2019t match â€” please double check the details.',
+        'Price seems inconsistent with the condition described â€” please review it.',
+        'Category or condition details are missing â€” please fill these in fully.',
         'This item doesn\u2019t meet CIRVIO\u2019s marketplace guidelines for study material.'
     ],
 
@@ -65,7 +65,7 @@ const CirvioStore = {
         return this._read('cirvio_profile', {});
     },
     setProfile(p) { this._write('cirvio_profile', p); },
-    /* every buyer/seller enquiry is a message TO CIRVIO — students never
+    /* every buyer/seller enquiry is a message TO CIRVIO â€” students never
        get each other's contact details directly, CIRVIO relays it */
     getMessages() { return this._read('cirvio_messages', []); },
     setMessages(arr) { this._write('cirvio_messages', arr); },
@@ -152,7 +152,7 @@ function initHeaderSearch() {
     });
 }
 
-/* Search always resolves to the homepage browse grid — if we're
+/* Search always resolves to the homepage browse grid â€” if we're
    already there, scroll + filter in place; otherwise navigate with ?q= */
 function goToBrowseWithQuery(q) {
     const onHome = /(^|\/)index\.html$|\/$/.test(location.pathname) || location.pathname.endsWith('/cirvio/') || document.getElementById('productGrid');
@@ -352,7 +352,7 @@ function setupWebsitePushPrompt() {
         <div class="notification-prompt-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></div>
         <h2 id="notificationPromptTitle">Stay updated with CIRVIO</h2>
         <p id="notificationPromptDescription">Enable phone notifications for new messages, listing reviews, approvals and buyer orders, even when CIRVIO is closed.</p>
-        <p class="notification-prompt-note">You can change this anytime in Profile → Settings.</p>
+        <p class="notification-prompt-note">You can change this anytime in Profile â†’ Settings.</p>
         <p data-push-status role="status" aria-live="polite"></p>
         <div class="notification-prompt-actions">
             <button type="button" class="btn btn-outline" data-push-later>Not now</button>
@@ -397,7 +397,7 @@ function showDeliveryAddressPrompt() {
     prompt.id = 'deliveryAddressPrompt';
     prompt.className = 'notification-enable-prompt delivery-address-prompt';
     prompt.innerHTML = `
-        <div class="notification-prompt-icon" aria-hidden="true">⌖</div>
+        <div class="notification-prompt-icon" aria-hidden="true">âŒ–</div>
         <h2>Add your delivery address</h2>
         <p>Save your address and PIN code so CIRVIO can calculate the road distance from a seller's pickup address to your delivery address.</p>
         <p class="notification-prompt-note">You can use your current GPS location, review the address, and save it in Profile.</p>
@@ -509,50 +509,29 @@ function startListingNotificationPoll() {
 }
 
 /* ============================================================
-   CART — add to cart, cart sidebar (drawer), place order.
+   CART â€” add to cart, cart sidebar (drawer), place order.
    Works site-wide: any button with data-add-cart + data-id/
    data-title/data-price/data-img automatically adds that item,
    no extra per-page wiring required.
 ============================================================ */
 
-/* Google Maps is the single map provider for buyer and seller location pins. */
-let cirvioGoogleMapsPromise;
-async function loadGoogleMapsLibrary() {
-    if (window.google?.maps?.Map) return window.google.maps;
-    if (cirvioGoogleMapsPromise) return cirvioGoogleMapsPromise;
-    cirvioGoogleMapsPromise = (async () => {
-        const config = await window.CirvioAPI?.mapsConfig?.();
-        if (!config?.browserKey) throw new Error('Google Maps is not configured. Ask CIRVIO support to finish map setup.');
-        window.CirvioGoogleMapsConfig = config;
-        await new Promise((resolve, reject) => {
-            const callback = 'cirvioGoogleMapsReady';
-            const previous = window[callback];
-            const script = document.createElement('script');
-            const params = new URLSearchParams({ key: config.browserKey, libraries: 'places', region: config.region || 'IN', language: config.language || 'en', v: 'weekly', callback });
-            window[callback] = () => { if (typeof previous === 'function') previous(); resolve(); };
-            script.src = 'https://maps.googleapis.com/maps/api/js?' + params.toString(); script.async = true; script.defer = true;
-            script.onerror = () => reject(new Error('Google Maps could not load. Check your connection and try again.'));
-            document.head.appendChild(script);
-        });
-        if (!window.google?.maps?.Map) throw new Error('Google Maps did not start. Check the browser key restrictions.');
-        return window.google.maps;
-    })();
-    try { return await cirvioGoogleMapsPromise; } catch (error) { cirvioGoogleMapsPromise = null; throw error; }
+/* Free Google Maps iframe picker. The iframe is display-only; GPS and address
+   search provide the authoritative coordinates until the API-key picker is enabled. */
+function googleMapEmbedSource(lat, lon, zoom = 16) {
+    return 'https://www.google.com/maps?output=embed&hl=en&q=' + encodeURIComponent(String(lat) + ',' + String(lon)) + '&z=' + zoom;
 }
 function usableCoordinate(value, min, max) { return value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max; }
 function locationText(address = {}) { return [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state, address.pinCode].filter(Boolean).join(', '); }
 function locationErrorMessage(error) {
     if (error?.code === 1) return 'Allow location access in your browser settings, then try again.';
-    if (error?.code === 2) return 'Your phone could not find a GPS signal. Move near a window or choose the pin on the map.';
+    if (error?.code === 2) return 'Your phone could not find a GPS signal. Move near a window or search your address.';
     if (error?.code === 3) return 'Location took too long. Check GPS/mobile data and try again.';
-    return 'Could not read your current location. Choose the pin on the map instead.';
+    return 'Could not read your current location. Search for your address instead.';
 }
 function getDeviceLocation() {
-    if (!navigator.geolocation) return Promise.reject(new Error('Location is not available in this browser. Choose the pin on the map instead.'));
+    if (!navigator.geolocation) return Promise.reject(new Error('Location is not available in this browser. Search for your address instead.'));
     const locate = options => new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, options));
     return locate({ enableHighAccuracy: true, maximumAge: 0, timeout: 14000 }).catch(error => {
-        // Indoors, high-accuracy GPS can time out even though a usable network
-        // location is available. Retry once before asking the user to move a pin.
         if (error?.code === 1) throw error;
         return locate({ enableHighAccuracy: false, maximumAge: 300000, timeout: 10000 });
     });
@@ -561,50 +540,70 @@ window.CirvioLocation = { getDeviceLocation, locationErrorMessage };
 window.CirvioLocationPicker = {
     async open({ title = 'Choose exact location', initialAddress = {}, locateOnOpen = false } = {}) {
         if (!window.CirvioAPI?.lookupDeliveryLocation) throw new Error('Please sign in to choose a location');
-        const maps = await loadGoogleMapsLibrary();
         return new Promise((resolve) => {
             const overlay = document.createElement('div');
             overlay.className = 'location-picker-overlay';
-            overlay.innerHTML = `<section class="location-picker" role="dialog" aria-modal="true" aria-label="${escapeHTML(title)}"><header><div><strong>${escapeHTML(title)}</strong><span>Search, use GPS, or move the pin to the building entrance. The pin is what we save.</span></div><button type="button" class="btn-icon" data-location-close aria-label="Close">&times;</button></header><div class="location-picker-search"><label class="sr-only" for="locationSearchInput">Search location</label><input id="locationSearchInput" type="search" data-location-search autocomplete="off" placeholder="Search building, area, landmark or PIN code"></div><div class="location-picker-map-wrap"><div class="location-picker-map" data-location-map aria-label="Google Maps location picker"></div><button type="button" class="location-picker-gps" data-location-gps>Use my current location</button></div><div class="location-picker-address" data-location-address><strong>Search or place the pin</strong><span>Move the pin to the building entrance, then review the address and PIN before confirming.</span></div><footer><button type="button" class="btn btn-outline" data-location-cancel>Cancel</button><button type="button" class="btn btn-terracotta" data-location-save disabled>Confirm location</button></footer></section>`;
+            overlay.innerHTML = '<section class="location-picker" role="dialog" aria-modal="true" aria-label="' + escapeHTML(title) + '"><header><div><strong>' + escapeHTML(title) + '</strong><span>Search or use GPS, then review the full address. Google Maps shows the selected point.</span></div><button type="button" class="btn-icon" data-location-close aria-label="Close">&times;</button></header><div class="location-picker-search"><label class="sr-only" for="locationSearchInput">Search location</label><input id="locationSearchInput" type="search" data-location-search autocomplete="off" placeholder="Search building, area, landmark or PIN code"><div class="location-search-results" data-location-results hidden role="listbox" aria-label="Location suggestions"></div></div><div class="location-picker-map-wrap"><iframe class="location-picker-google-map" data-location-google-map title="Selected location in Google Maps" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><button type="button" class="location-picker-gps" data-location-gps>Use my current location</button></div><div class="location-picker-address" data-location-address><strong>Search an address or use GPS</strong><span>In the free map view, choose a result or GPS first. Review your flat, building and PIN before saving.</span></div><footer><button type="button" class="btn btn-outline" data-location-cancel>Cancel</button><button type="button" class="btn btn-terracotta" data-location-save disabled>Confirm location</button></footer></section>';
             document.body.appendChild(overlay);
-            const mapElement = overlay.querySelector('[data-location-map]'); const status = overlay.querySelector('[data-location-address]'); const save = overlay.querySelector('[data-location-save]'); const searchInput = overlay.querySelector('[data-location-search]');
+            const frame = overlay.querySelector('[data-location-google-map]');
+            const status = overlay.querySelector('[data-location-address]');
+            const save = overlay.querySelector('[data-location-save]');
+            const searchInput = overlay.querySelector('[data-location-search]');
+            const resultsElement = overlay.querySelector('[data-location-results]');
             const initialLat = usableCoordinate(initialAddress.latitude, -90, 90) ? Number(initialAddress.latitude) : 19.076;
             const initialLon = usableCoordinate(initialAddress.longitude, -180, 180) ? Number(initialAddress.longitude) : 72.8777;
-            const map = new maps.Map(mapElement, { center: { lat: initialLat, lng: initialLon }, zoom: usableCoordinate(initialAddress.latitude, -90, 90) ? 17 : 12, mapId: window.CirvioGoogleMapsConfig?.mapId || undefined, mapTypeControl: true, streetViewControl: false, fullscreenControl: false, clickableIcons: true, gestureHandling: 'greedy' });
-            const marker = new maps.Marker({ map, position: { lat: initialLat, lng: initialLon }, draggable: true, title: 'Exact delivery pin' });
-            let selected = null; let lookupRevision = 0;
-            const close = (value = null) => { marker.setMap(null); overlay.remove(); resolve(value); };
+            let selected = null; let lookupRevision = 0; let searchTimer = null; let searchRevision = 0;
+            const close = (value = null) => { overlay.remove(); resolve(value); };
+            const updateMap = (lat, lon, zoom = 16) => {
+                const source = googleMapEmbedSource(lat, lon, zoom);
+                if (frame.dataset.location !== source) { frame.src = source; frame.dataset.location = source; }
+            };
             const lookup = async (lat, lon) => {
-                const revision = ++lookupRevision; save.disabled = true; status.innerHTML = '<strong>Finding address...</strong><span>Checking the selected location.</span>';
+                const revision = ++lookupRevision; save.disabled = true;
+                status.innerHTML = '<strong>Finding address...</strong><span>Checking the selected location.</span>';
                 try {
-                    const result = await CirvioAPI.lookupDeliveryLocation(lat, lon); if (revision !== lookupRevision) return;
-                    selected = result.deliveryAddress || { latitude: lat, longitude: lon }; selected.latitude = Number(selected.latitude ?? lat); selected.longitude = Number(selected.longitude ?? lon);
+                    const result = await CirvioAPI.lookupDeliveryLocation(lat, lon);
+                    if (revision !== lookupRevision) return;
+                    selected = result.deliveryAddress || { latitude: lat, longitude: lon };
+                    selected.latitude = Number(selected.latitude ?? lat); selected.longitude = Number(selected.longitude ?? lon);
                     const text = locationText(selected);
                     const incomplete = result.addressLookupUnavailable || !selected.line1 || !selected.city || !selected.state || !/^\d{6}$/.test(String(selected.pinCode || ''));
                     const enteredPin = String(initialAddress.pinCode || '').trim();
                     const pinSuggestion = /^\d{6}$/.test(enteredPin) && selected.pinCode && selected.pinCode !== enteredPin
-                        ? ` GPS suggests PIN ${escapeHTML(selected.pinCode)}. Keep your entered PIN ${escapeHTML(enteredPin)} unless you have confirmed the suggested PIN.` : '';
-                    status.innerHTML = `<strong>${text ? escapeHTML(text) : 'Exact pin selected'}</strong><span>${incomplete ? 'Pin saved. Add the missing building, street, city or PIN code before saving your address.' : 'Address filled from the selected pin. Check your flat, building and landmark before saving.'}${pinSuggestion}</span>`;
+                        ? ' GPS suggests PIN ' + escapeHTML(selected.pinCode) + '. Keep your entered PIN ' + escapeHTML(enteredPin) + ' unless you have confirmed the suggested PIN.' : '';
+                    status.innerHTML = '<strong>' + escapeHTML(text || 'Location selected') + '</strong><span>' + (incomplete ? 'Enter missing building, street, city or PIN before saving.' : 'Address suggested from the selected point. Review flat, building and PIN before saving.') + pinSuggestion + '</span>';
                     save.disabled = false;
                 } catch (error) {
                     if (revision !== lookupRevision) return;
-                    if (error.status === 401) { selected = null; status.innerHTML = '<strong>Sign in again</strong><span>Your session ended before the location could be saved.</span>'; return; }
                     selected = { latitude: lat, longitude: lon, geocodedAt: new Date().toISOString() };
-                    status.innerHTML = '<strong>Exact pin selected</strong><span>We could not fill the address right now. Confirm this pin, then enter your building, street, city and PIN code manually.</span>';
+                    status.innerHTML = '<strong>Location selected</strong><span>Enter your building, street, city and PIN manually before saving.</span>';
                     save.disabled = false;
                 }
             };
-            const movePin = (lat, lon) => { marker.setPosition({ lat, lng: lon }); map.panTo({ lat, lng: lon }); map.setZoom(Math.max(map.getZoom() || 0, 17)); lookup(lat, lon); };
-            maps.event.addListener(map, 'click', event => movePin(event.latLng.lat(), event.latLng.lng()));
-            maps.event.addListener(marker, 'dragend', event => movePin(event.latLng.lat(), event.latLng.lng()));
-            if (maps.places?.Autocomplete) {
-                const autocomplete = new maps.places.Autocomplete(searchInput, { componentRestrictions: { country: 'in' }, fields: ['geometry', 'formatted_address', 'name', 'place_id'] });
-                autocomplete.addListener('place_changed', () => {
-                    const place = autocomplete.getPlace(); const point = place?.geometry?.location;
-                    if (!point) { status.innerHTML = '<strong>Select a suggested place</strong><span>Choose an address from the Google Maps suggestions, or place the pin manually.</span>'; return; }
-                    searchInput.value = place.formatted_address || place.name || searchInput.value; movePin(point.lat(), point.lng());
-                });
-            }
+            const movePin = (lat, lon) => { updateMap(lat, lon, 17); lookup(lat, lon); };
+            const renderSearchResults = (results = [], message = '') => {
+                if (message) { resultsElement.innerHTML = '<p>' + escapeHTML(message) + '</p>'; resultsElement.hidden = false; return; }
+                if (!results.length) { resultsElement.innerHTML = '<p>No matching place found. Try a nearby landmark or PIN code.</p>'; resultsElement.hidden = false; return; }
+                resultsElement.innerHTML = results.map((item, index) => '<button type="button" role="option" data-location-result="' + index + '"><strong>' + escapeHTML(item.buildingName || item.line1 || 'Selected place') + '</strong><span>' + escapeHTML(item.displayName || locationText(item)) + '</span></button>').join('');
+                resultsElement.hidden = false;
+                resultsElement.querySelectorAll('[data-location-result]').forEach(button => button.addEventListener('click', () => {
+                    const item = results[Number(button.dataset.locationResult)];
+                    if (!item) return;
+                    searchInput.value = item.buildingName || item.line1 || item.displayName || '';
+                    resultsElement.hidden = true; movePin(item.latitude, item.longitude);
+                }));
+            };
+            searchInput.addEventListener('input', () => {
+                clearTimeout(searchTimer); const query = searchInput.value.trim(); const revision = ++searchRevision;
+                if (query.length < 3) { resultsElement.hidden = true; resultsElement.innerHTML = ''; return; }
+                searchTimer = setTimeout(async () => {
+                    renderSearchResults([], 'Searching locations...');
+                    try {
+                        const response = await CirvioAPI.searchLocations(query);
+                        if (revision === searchRevision) renderSearchResults(Array.isArray(response.results) ? response.results : []);
+                    } catch (error) { if (revision === searchRevision) renderSearchResults([], error.message || 'Could not search locations. Please try again.'); }
+                }, 350);
+            });
             overlay.querySelector('[data-location-close]').addEventListener('click', () => close());
             overlay.querySelector('[data-location-cancel]').addEventListener('click', () => close());
             overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
@@ -614,18 +613,17 @@ window.CirvioLocationPicker = {
                 try {
                     const position = await getDeviceLocation();
                     const { latitude, longitude, accuracy } = position.coords;
-                    map.setCenter({ lat: latitude, lng: longitude }); map.setZoom(17);
                     movePin(latitude, longitude);
-                    if (Number.isFinite(accuracy) && accuracy > 80) status.innerHTML = `<strong>GPS pin found</strong><span>Accuracy is about ${Math.round(accuracy)} metres. Drag the pin to your entrance before confirming.</span>`;
-                } catch (error) { status.innerHTML = `<strong>Location unavailable</strong><span>${escapeHTML(locationErrorMessage(error))}</span>`; }
+                    if (Number.isFinite(accuracy) && accuracy > 80) status.innerHTML = '<strong>GPS location found</strong><span>Accuracy is about ' + Math.round(accuracy) + ' metres. Review the full address before confirming.</span>';
+                } catch (error) { status.innerHTML = '<strong>Location unavailable</strong><span>' + escapeHTML(locationErrorMessage(error)) + '</span>'; }
             };
             overlay.querySelector('[data-location-gps]').addEventListener('click', useCurrentLocation);
+            updateMap(initialLat, initialLon, usableCoordinate(initialAddress.latitude, -90, 90) ? 16 : 11);
             if (usableCoordinate(initialAddress.latitude, -90, 90) && usableCoordinate(initialAddress.longitude, -180, 180)) lookup(initialLat, initialLon);
             if (locateOnOpen) setTimeout(useCurrentLocation, 150);
         });
     }
 };
-
 /* ---------- badge sync (header + mobile panel) ---------- */
 function refreshCartBadge() {
     const count = CirvioStore.getCart().reduce((sum, it) => sum + it.qty, 0);
@@ -662,7 +660,7 @@ function cartAdd(product) {
     CirvioStore.setCart(items);
     refreshCartBadge();
     /* keep the drawer in sync if it happens to already be open, but
-       don't auto-open it — only the header cart button should do that */
+       don't auto-open it â€” only the header cart button should do that */
     if (document.getElementById('cartDrawerOverlay')?.classList.contains('open')) {
         renderCartDrawer();
     }
@@ -736,12 +734,12 @@ function renderCartCostSummary(quote) {
         deliveryCost.textContent = 'Courier quote required';
         grandTotal.textContent = 'Shown after quote';
     } else {
-        deliveryCost.textContent = 'Calculating…';
-        grandTotal.textContent = '—';
+        deliveryCost.textContent = 'Calculatingâ€¦';
+        grandTotal.textContent = 'â€”';
     }
     if (button && !cartOrderPending) {
         button.disabled = !canPlaceOrder;
-        button.textContent = canPlaceOrder ? `Place Order · ${rupees(subtotal + Number(quote.finalFee))}` : 'Calculate delivery to continue';
+        button.textContent = canPlaceOrder ? `Place Order Â· ${rupees(subtotal + Number(quote.finalFee))}` : 'Calculate delivery to continue';
     }
 }
 function renderDeliveryEstimate(quote, message = '') {
@@ -869,9 +867,9 @@ function renderCartDrawer() {
       <img src="${it.img}" alt="${it.title}">
       <div class="cd-item-info">
         <div class="cd-item-title">${it.title}</div>
-        <div class="cd-item-price">${it.price === 0 ? 'Free' : '₹' + it.price}</div>
+        <div class="cd-item-price">${it.price === 0 ? 'Free' : 'â‚¹' + it.price}</div>
         <div class="cd-qty">
-          <button data-cart-dec="${it.id}" aria-label="Decrease quantity">−</button>
+          <button data-cart-dec="${it.id}" aria-label="Decrease quantity">âˆ’</button>
           <span>${it.qty}</span>
           <span class="cd-single-copy">One copy</span>
         </div>
@@ -1015,7 +1013,7 @@ function initCartHeaderLink() {
     if (mpCartBtn) mpCartBtn.addEventListener('click', (e) => { e.preventDefault(); cartOpen(); });
 }
 
-/* global delegated "Add to Cart" handler — any element on any page with
+/* global delegated "Add to Cart" handler â€” any element on any page with
    data-add-cart + data-id/data-title/data-price/data-img just works */
 document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-add-cart]');
@@ -1032,7 +1030,7 @@ document.addEventListener('click', (e) => {
 });
 
 /* ============================================================
-   CONTACT CIRVIO — every product "Contact" / "Message" action
+   CONTACT CIRVIO â€” every product "Contact" / "Message" action
    opens this modal. Buyers message CIRVIO admins about products;
    no direct student-to-student contact info is ever shared.
 ============================================================ */
@@ -1089,7 +1087,7 @@ function ccOpen(product, presetText, threadId = '') {
         document.getElementById('ccProductImg').alt = product.title || '';
         document.getElementById('ccProductTitle').textContent = product.title || '';
         document.getElementById('ccProductPrice').textContent =
-            product.price === 0 ? (product.type === 'donate' ? 'Donation' : 'Free') : (product.price ? '₹' + product.price : '');
+            product.price === 0 ? (product.type === 'donate' ? 'Donation' : 'Free') : (product.price ? 'â‚¹' + product.price : '');
         prodBox.style.display = 'flex';
     } else {
         prodBox.style.display = 'none';
@@ -1343,7 +1341,7 @@ function initMessageBot() {
       <div class="cc-badge">C</div>
       <div>
         <strong>CIRVIO Admin Bot</strong>
-        <span>Buyer · Seller · Admin</span>
+        <span>Buyer Â· Seller Â· Admin</span>
       </div>
       <button class="btn-icon message-bot-close" id="messageBotClose" type="button" aria-label="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -1454,7 +1452,7 @@ function registerCirvioSW() {
     });
 }
 
-/* header wishlist icon → jump to profile's saved tab */
+/* header wishlist icon â†’ jump to profile's saved tab */
 function initWishHeaderLink() {
     const wishBtn = document.getElementById('wishBtn');
     if (wishBtn) wishBtn.addEventListener('click', () => { window.location.href = 'saved.html'; });

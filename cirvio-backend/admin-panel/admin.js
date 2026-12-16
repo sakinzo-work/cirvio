@@ -364,7 +364,7 @@ function listingBookCell(p) {
 
 function listingClassification(product) {
     const data = product.classification || {};
-    return [data.className, data.streamOther || data.stream, data.courseOther || data.course, data.year ? `Year ${data.year}` : '', data.board, data.subject, data.itemOther || data.itemType].filter(Boolean).join(' Â· ');
+    return [data.className, data.streamOther || data.stream, data.courseOther || data.course, data.year ? `Year ${data.year}` : '', data.board, data.subject, data.itemOther || data.itemType].filter(Boolean).join(' Ã‚Â· ');
 }
 
 function listingImagesCell(p) {
@@ -663,101 +663,35 @@ async function loadUsers(options = {}) {
     applyActiveSearchFilter();
 }
 
-let userGoogleMap = null;
-let userGoogleMarkers = [];
-let userGoogleInfoWindow = null;
 let mappedUsers = [];
 let selectedMapUser = null;
-let adminGoogleMapsPromise = null;
 
 function hasMapCoordinate(value, min, max) {
     return value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max;
 }
+function googleUserMapEmbed(user) {
+    const lat = Number(user?.latitude); const lon = Number(user?.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+    return 'https://www.google.com/maps?output=embed&hl=en&q=' + encodeURIComponent(String(lat) + ',' + String(lon)) + '&z=16';
+}
 function showUserMapFallback(message) {
-    const canvas = document.getElementById('userLocationGoogleCanvas');
+    const frame = document.getElementById('userLocationGoogleMap');
     const fallback = document.getElementById('userLocationMapFallback');
-    if (canvas) canvas.hidden = true;
+    if (frame) frame.hidden = true;
     if (fallback) { fallback.hidden = false; fallback.textContent = message; }
-}
-async function loadAdminGoogleMaps() {
-    if (window.google?.maps?.Map) return window.google.maps;
-    if (adminGoogleMapsPromise) return adminGoogleMapsPromise;
-    adminGoogleMapsPromise = (async () => {
-        const config = await api('/api/maps/config');
-        if (!config?.browserKey) throw new Error('Google Maps is not configured. Add GOOGLE_MAPS_BROWSER_KEY and redeploy.');
-        window.CirvioAdminGoogleMapsConfig = config;
-        await new Promise((resolve, reject) => {
-            const callback = 'cirvioAdminGoogleMapsReady';
-            const previous = window[callback];
-            const script = document.createElement('script');
-            const params = new URLSearchParams({ key: config.browserKey, region: config.region || 'IN', language: config.language || 'en', v: 'weekly', callback });
-            window[callback] = () => { if (typeof previous === 'function') previous(); resolve(); };
-            script.src = 'https://maps.googleapis.com/maps/api/js?' + params.toString();
-            script.async = true; script.defer = true;
-            script.onerror = () => reject(new Error('Google Maps could not load. Check the browser key restrictions.'));
-            document.head.appendChild(script);
-        });
-        if (!window.google?.maps?.Map) throw new Error('Google Maps did not start. Check the browser key restrictions.');
-        return window.google.maps;
-    })();
-    try { return await adminGoogleMapsPromise; } catch (error) { adminGoogleMapsPromise = null; throw error; }
-}
-async function getUserLocationMap() {
-    const canvas = document.getElementById('userLocationGoogleCanvas');
-    const fallback = document.getElementById('userLocationMapFallback');
-    if (!canvas) return null;
-    const maps = await loadAdminGoogleMaps();
-    canvas.hidden = false; if (fallback) fallback.hidden = true;
-    if (!userGoogleMap) {
-        userGoogleMap = new maps.Map(canvas, { center: { lat: 20.5937, lng: 78.9629 }, zoom: 5, mapId: window.CirvioAdminGoogleMapsConfig?.mapId || undefined, mapTypeControl: true, streetViewControl: false, fullscreenControl: false, gestureHandling: 'greedy' });
-        userGoogleInfoWindow = new maps.InfoWindow();
-    }
-    return { maps, map: userGoogleMap };
-}
-function clearUserGoogleMarkers() {
-    userGoogleMarkers.forEach(marker => marker.setMap(null));
-    userGoogleMarkers = [];
-}
-async function drawUserLocations(located, selectedUser = null) {
-    const status = document.getElementById('userMapStatus');
-    const list = document.getElementById('userMapList');
-    let instance;
-    try { instance = await getUserLocationMap(); } catch (error) {
-        showUserMapFallback(error.message); if (status) status.textContent = error.message; return;
-    }
-    const { maps, map } = instance;
-    clearUserGoogleMarkers();
-    const bounds = new maps.LatLngBounds();
-    located.forEach(user => {
-        const point = { lat: Number(user.latitude), lng: Number(user.longitude) };
-        const selected = String(selectedUser?.id || '') === String(user.id);
-        const marker = new maps.Marker({ map, position: point, title: user.name || 'User', icon: selected ? { path: maps.SymbolPath.CIRCLE, scale: 10, fillColor: '#ff9b65', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 2 } : undefined });
-        marker.addListener('click', () => {
-            userGoogleInfoWindow.setContent('<strong>' + esc(user.name || 'User') + '</strong><br><span>' + esc(user.city || 'Saved GPS location') + '</span>');
-            userGoogleInfoWindow.open({ map, anchor: marker });
-            focusUserLocation(user);
-        });
-        userGoogleMarkers.push(marker); bounds.extend(point);
-    });
-    list?.querySelectorAll('[data-map-user]').forEach(button => button.classList.toggle('active', String(selectedUser?.id || '') === button.dataset.mapUser));
-    const style = document.getElementById('userMapStyle')?.value || 'google';
-    map.setMapTypeId(style === 'satellite' ? maps.MapTypeId.SATELLITE : maps.MapTypeId.ROADMAP);
-    if (selectedUser) {
-        const point = { lat: Number(selectedUser.latitude), lng: Number(selectedUser.longitude) };
-        map.setCenter(point); map.setZoom(16);
-        const marker = userGoogleMarkers.find((_, index) => String(located[index]?.id) === String(selectedUser.id));
-        if (marker) { userGoogleInfoWindow.setContent('<strong>' + esc(selectedUser.name || 'User') + '</strong><br><span>' + esc(selectedUser.city || 'Saved GPS location') + '</span>'); userGoogleInfoWindow.open({ map, anchor: marker }); }
-        if (status) status.textContent = 'Showing ' + (selectedUser.name || 'user');
-    } else if (located.length === 1) {
-        map.setCenter(bounds.getCenter()); map.setZoom(15); if (status) status.textContent = 'Showing 1 saved location';
-    } else if (located.length > 1) {
-        map.fitBounds(bounds, 36); if (status) status.textContent = 'Showing all ' + located.length + ' saved locations';
-    } else if (status) status.textContent = 'No saved GPS locations';
 }
 function focusUserLocation(user) {
     if (!user) return;
+    const frame = document.getElementById('userLocationGoogleMap');
+    const fallback = document.getElementById('userLocationMapFallback');
+    const status = document.getElementById('userMapStatus');
+    const source = googleUserMapEmbed(user);
+    if (!frame || !source) { showUserMapFallback('This user needs an exact GPS location.'); return; }
     selectedMapUser = user;
-    drawUserLocations(mappedUsers, user);
+    if (frame.dataset.location !== source) { frame.src = source; frame.dataset.location = source; }
+    frame.hidden = false; if (fallback) fallback.hidden = true;
+    document.querySelectorAll('[data-map-user]').forEach(button => button.classList.toggle('active', String(user.id) === button.dataset.mapUser));
+    if (status) status.textContent = 'Google Maps: ' + (user.name || 'selected user');
 }
 async function loadUserMap(options = {}) {
     const status = document.getElementById('userMapStatus');
@@ -775,21 +709,18 @@ async function loadUserMap(options = {}) {
             list.innerHTML = mappedUsers.length ? mappedUsers.map(user => '<button type="button" class="user-map-list-item" data-map-user="' + esc(user.id) + '"><strong>' + esc(user.name || 'User') + '</strong><span>' + esc(user.city || 'Saved GPS location') + ' · ' + esc(user.role || 'user') + '</span></button>').join('') : '<div class="user-map-empty">No saved GPS locations yet.</div>';
             list.querySelectorAll('[data-map-user]').forEach(button => button.addEventListener('click', () => focusUserLocation(mappedUsers.find(user => String(user.id) === button.dataset.mapUser))));
         }
-        selectedMapUser = null;
-        if (mappedUsers.length) await drawUserLocations(mappedUsers);
-        else { clearUserGoogleMarkers(); showUserMapFallback('No users have saved an exact location yet.'); if (status) status.textContent = 'No saved GPS locations'; }
+        if (mappedUsers.length) focusUserLocation(selectedMapUser && mappedUsers.find(user => String(user.id) === String(selectedMapUser.id)) || mappedUsers[0]);
+        else { showUserMapFallback('No users have saved an exact location yet.'); if (status) status.textContent = 'No saved GPS locations'; }
     } catch (error) {
         if (options.signal?.aborted) return;
-        showUserMapFallback(error.message || 'Locations could not load.'); if (status) status.textContent = error.message || 'Locations could not load'; throw error;
+        showUserMapFallback('Locations could not load. Use Refresh to try again.'); if (status) status.textContent = error.message || 'Locations could not load'; throw error;
     }
 }
 document.getElementById('showAllUserMapBtn')?.addEventListener('click', () => {
+    const status = document.getElementById('userMapStatus');
+    document.querySelectorAll('[data-map-user]').forEach(button => button.classList.remove('active'));
     selectedMapUser = null;
-    if (mappedUsers.length) drawUserLocations(mappedUsers);
-    else loadUserMap({ force: true }).catch(error => { document.getElementById('userMapStatus').textContent = error.message; });
-});
-document.getElementById('userMapStyle')?.addEventListener('change', () => {
-    if (mappedUsers.length) drawUserLocations(mappedUsers, selectedMapUser);
+    if (status) status.textContent = mappedUsers.length + ' saved locations. Select a user to view their free Google Maps preview.';
 });
 document.getElementById('refreshUserMapBtn')?.addEventListener('click', () => loadUserMap({ force: true }).catch(error => { document.getElementById('userMapStatus').textContent = error.message; }));
 async function toggleUserStatus(id, currentStatus) {
@@ -963,7 +894,7 @@ async function viewListingImages(id) {
         ${product.type === 'rent' ? `<div><dt>Rental period</dt><dd>${product.rentalTerm === 'semester' ? '1 semester' : '1 week'}</dd></div>` : ''}
         <div><dt>Uploaded photos</dt><dd>${images.length} clear book photo${images.length === 1 ? '' : 's'} available for review</dd></div>
         <div><dt>Pickup address</dt><dd>${esc(product.pickupAddress || product.location || '-')}</dd></div>
-        <div><dt>Pickup PIN code</dt><dd>${esc(product.pickupPinCode || 'Missing â€” ask seller to update')}</dd></div>
+        <div><dt>Pickup PIN code</dt><dd>${esc(product.pickupPinCode || 'Missing Ã¢â‚¬â€ ask seller to update')}</dd></div>
         <div><dt>Packed weight</dt><dd>${Number(product.shippingWeightKg || 0).toFixed(2)} kg</dd></div>
         <div><dt>Description</dt><dd>${esc(product.description || 'No description provided.')}</dd></div>
       </dl>
@@ -1049,7 +980,7 @@ function routeDistanceLabel(route) {
 function routeReason(route) { return route?.available ? 'Road distance calculated from saved addresses.' : (route?.reason || 'Set complete addresses and PIN codes to calculate this route.'); }
 function purchaseLocationCard(label, person, location) {
     const address = location?.address || '';
-    const pin = location?.pinCode ? ` Â· ${location.pinCode}` : '';
+    const pin = location?.pinCode ? ` Ã‚Â· ${location.pinCode}` : '';
     return `<article class="purchase-location-card"><span>${esc(label)}</span><strong>${esc(person?.name || label)}</strong><small>${esc(address || 'Address unavailable')}${esc(pin)}</small></article>`;
 }
 function mapsDirectionsEmbedUrl(origin, destination) {
@@ -1066,9 +997,9 @@ function setPurchaseMap(locations, routes, kind = 'sellerToBuyer') {
     const caption = document.getElementById('purchaseMapCaption');
     if (!frame || !link || !caption) return;
     const routeMap = {
-        adminToSeller: { from: locations.admin, to: locations.seller, label: 'Admin base â†’ seller pickup' },
-        sellerToBuyer: { from: locations.seller, to: locations.buyer, label: 'Seller pickup â†’ buyer delivery' },
-        adminToBuyer: { from: locations.admin, to: locations.buyer, label: 'Admin base â†’ buyer delivery' }
+        adminToSeller: { from: locations.admin, to: locations.seller, label: 'Admin base Ã¢â€ â€™ seller pickup' },
+        sellerToBuyer: { from: locations.seller, to: locations.buyer, label: 'Seller pickup Ã¢â€ â€™ buyer delivery' },
+        adminToBuyer: { from: locations.admin, to: locations.buyer, label: 'Admin base Ã¢â€ â€™ buyer delivery' }
     };
     const selected = routeMap[kind] || routeMap.sellerToBuyer;
     document.querySelectorAll('[data-purchase-map]').forEach(button => button.classList.toggle('active', button.dataset.purchaseMap === kind));
@@ -1084,7 +1015,7 @@ function setPurchaseMap(locations, routes, kind = 'sellerToBuyer') {
     frame.src = mapsDirectionsEmbedUrl(origin, destination);
     link.href = mapsDirectionsUrl(origin, destination);
     link.removeAttribute('aria-disabled');
-    caption.textContent = `${selected.label} Â· ${routeDistanceLabel(routes[kind])}. ${routeReason(routes[kind])}`;
+    caption.textContent = `${selected.label} Ã‚Â· ${routeDistanceLabel(routes[kind])}. ${routeReason(routes[kind])}`;
 }
 function openPurchaseDetails(key) {
     const row = ADMIN_PURCHASE_ROWS.get(String(key));

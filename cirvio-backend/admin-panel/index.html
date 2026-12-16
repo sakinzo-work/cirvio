@@ -241,13 +241,13 @@
       <div class="panel-head">
         <div class="page-title">
           <span class="page-icon"><svg class="ui-icon"><use href="#icon-map"></use></svg></span>
-          <div><h2>User location map</h2><p>Google Maps shows every saved GPS pin together. Switch between Roadmap and Satellite views, or select an individual user.</p></div>
+          <div><h2>User location map</h2><p>Select a saved GPS pin to open its Google Maps preview. The free iframe view does not need a Maps API key.</p></div>
         </div>
-        <div class="page-actions"><label class="map-view-select" for="userMapStyle"><span>Map view</span><select id="userMapStyle"><option value="google">Roadmap</option><option value="satellite">Satellite</option></select></label><button class="soft-btn" type="button" id="showAllUserMapBtn">All GPS pins</button><button class="soft-btn" type="button" id="refreshUserMapBtn">Refresh</button></div>
+        <div class="page-actions"><button class="soft-btn" type="button" id="showAllUserMapBtn">All GPS pins</button><button class="soft-btn" type="button" id="refreshUserMapBtn">Refresh</button></div>
       </div>
       <div class="user-map-summary" aria-label="Location summary"><span><b id="mapUsersTotal">-</b> accounts</span><span><b id="mapUsersLocated">-</b> GPS pins</span><span><b id="mapUsersMissing">-</b> need an address</span></div>
       <div class="user-map-layout">
-        <div id="userLocationMap" class="user-location-map" role="region" aria-label="Saved user locations"><div id="userLocationGoogleCanvas" class="user-location-leaflet-map" aria-label="Google Maps saved user locations"></div><div id="userLocationMapFallback" class="user-map-fallback" hidden></div></div>
+        <div id="userLocationMap" class="user-location-map" role="region" aria-label="Saved user locations"><iframe id="userLocationGoogleMap" class="user-location-google-map" title="Selected user location in Google Maps" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><div id="userLocationMapFallback" class="user-map-fallback" hidden></div></div>
         <aside class="user-map-list"><div class="user-map-list-head"><strong>Located users</strong><span id="userMapStatus">Loading locations…</span></div><div id="userMapList"></div></aside>
       </div>
     </section>

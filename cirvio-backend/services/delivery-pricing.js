@@ -24,8 +24,12 @@ function courierBaseFee(weightKg, rules = DEFAULT_RULES) {
     return { baseFee: null, quoteStatus: 'needs-courier-quote' };
 }
 
-function discountFor({ subtotal, weightKg, charge, rules = DEFAULT_RULES }) {
+function discountFor({ subtotal, weightKg, charge, rules = DEFAULT_RULES, allowPromotion = true }) {
     if (!Number.isFinite(charge)) return 0;
+    // Long routes use a packed-weight courier charge. Do not erase that charge
+    // with an item-value promotion: a Rs 1,500 item still has a real courier
+    // cost when it travels 40 km. Promotions are only for local delivery slabs.
+    if (!allowPromotion) return 0;
     if (subtotal >= rules.freeDeliveryThreshold) return weightKg <= rules.freeDeliveryMaxWeightKg ? charge : 0;
     if (subtotal >= rules.midOrderThreshold) return Math.min(rules.midOrderDiscount, charge);
     return 0;
@@ -87,9 +91,9 @@ function calculateDelivery({ subtotal, shipmentWeightKg, deliveryPinCode, routeS
     const baseFee = needsCourierQuote ? null : money(chargedSegments.reduce((sum, segment) => sum + segment.baseFee, 0), rules);
     const handlingFee = money(initialSegments.reduce((sum, segment) => sum + Number(segment.handlingFee || 0), 0), rules);
     const knownCharge = needsCourierQuote ? null : money(chargedSegments.reduce((sum, segment) => sum + segment.finalFee, 0), rules);
-    const discount = knownCharge === null ? 0 : discountFor({ subtotal: amount, weightKg, charge: knownCharge, rules });
-    const segments = knownCharge === null ? initialSegments : spreadDiscount(initialSegments, discount);
     const localOnly = initialSegments.every(segment => segment.type === 'local');
+    const discount = knownCharge === null ? 0 : discountFor({ subtotal: amount, weightKg, charge: knownCharge, rules, allowPromotion: localOnly });
+    const segments = knownCharge === null ? initialSegments : spreadDiscount(initialSegments, discount);
     const routeEstimated = initialSegments.some(segment => segment.routeEstimated);
     const routeDistanceKm = money(initialSegments.reduce((sum, segment) => sum + segment.routeDistanceKm, 0), rules);
     const routeLabel = initialSegments.length === 1
@@ -122,7 +126,7 @@ function applyCourierQuote(delivery, subtotal, actualCourierRate, suppliedRules)
     if (!rate) throw new Error('Enter the actual courier rate');
     const weightKg = positive(delivery.shipmentWeightKg);
     const charge = money(rate + Number(delivery.handlingFee || rules.courierHandlingFee), rules);
-    const discount = discountFor({ subtotal: money(subtotal, rules), weightKg, charge, rules });
+    const discount = discountFor({ subtotal: money(subtotal, rules), weightKg, charge, rules, allowPromotion: false });
     return { ...delivery, quoteStatus: 'calculated', actualCourierRate: rate, baseFee: rate, handlingFee: Number(delivery.handlingFee || rules.courierHandlingFee), deliveryDiscount: discount, finalFee: money(charge - discount, rules), calculatedAt: new Date(), customerMessage: discount ? `Rs ${discount} delivery discount applied.` : 'Courier rate confirmed by CIRVIO.' };
 }
 

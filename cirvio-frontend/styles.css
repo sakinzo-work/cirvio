@@ -5390,6 +5390,59 @@ footer {
 .chat-composer textarea { box-shadow: inset 0 1px 0 rgba(255,255,255,.8); }
 @media (max-width: 760px) { .chat-inbox-heading { padding: 10px 16px 0; } .chat-thread { grid-template-columns: 44px minmax(0, 1fr) auto; } .chat-thread img, .chat-thread .message-icon { width: 44px; height: 44px; } .chat-composer-copy small { display: none; } .chat-messages { padding: 14px 12px; } }
 
+/* Browse cards: preserve the same information rhythm even when a product has
+   a long condition, pickup note, seller name or listing date. */
+.product-grid .p-card {
+    height: 100%;
+}
+
+.product-grid .p-meta {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+    min-height: 48px;
+    margin-top: 7px;
+}
+
+.product-grid .p-meta .cond {
+    min-width: max-content;
+    white-space: nowrap;
+    line-height: 1.25;
+}
+
+.product-grid .p-meta > span:last-child {
+    min-width: 0;
+    line-height: 1.38;
+    overflow-wrap: anywhere;
+}
+
+.product-grid .p-foot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 9px;
+    min-height: 35px;
+    margin-top: 8px;
+}
+
+.product-grid .p-seller {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 680px) {
+    .product-grid .p-card-actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .product-grid .p-card-actions .btn {
+        min-width: 0;
+        padding-inline: 10px;
+        font-size: .8rem;
+    }
+}
+
 /* ============ UI CONSISTENCY ============
    Shared rules for cards, forms and controls. Keeping these at the end makes
    every page use the same sizing without changing its visual identity. */

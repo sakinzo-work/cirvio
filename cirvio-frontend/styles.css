@@ -5389,6 +5389,178 @@ footer {
 .chat-composer-copy small { color: #8a856f; font-size: .69rem; font-weight: 500; }
 .chat-composer textarea { box-shadow: inset 0 1px 0 rgba(255,255,255,.8); }
 @media (max-width: 760px) { .chat-inbox-heading { padding: 10px 16px 0; } .chat-thread { grid-template-columns: 44px minmax(0, 1fr) auto; } .chat-thread img, .chat-thread .message-icon { width: 44px; height: 44px; } .chat-composer-copy small { display: none; } .chat-messages { padding: 14px 12px; } }
+
+/* ============ UI CONSISTENCY ============
+   Shared rules for cards, forms and controls. Keeping these at the end makes
+   every page use the same sizing without changing its visual identity. */
+.form-card,
+.p-card,
+.saved-address-card,
+.buyer-order-card,
+.chat-list-empty,
+.book-upload-guide,
+.listing-classification,
+.cd-delivery {
+    min-width: 0;
+}
+
+.form-card {
+    padding: clamp(20px, 3vw, 36px);
+}
+
+.form-card > * {
+    min-width: 0;
+}
+
+.field-row {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    align-items: start;
+}
+
+.field-row > *,
+.field-group,
+.field-password-control,
+.price-field,
+.address-location-action,
+.address-book-actions,
+.settings-actions,
+.p-body,
+.p-card-actions,
+.buyer-order-main > *,
+.chat-thread > * {
+    min-width: 0;
+}
+
+.field-group {
+    display: grid;
+    align-content: start;
+    gap: 7px;
+}
+
+.field-group > label,
+.field-group > .hint,
+.field-group > .field-error {
+    margin: 0;
+}
+
+.field-group input:not([type="checkbox"]):not([type="radio"]),
+.field-group select,
+.field-group textarea,
+.danger-controls input {
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    line-height: 1.35;
+}
+
+.field-group textarea {
+    min-height: 118px;
+}
+
+.field-group input[type="checkbox"],
+.field-group input[type="radio"] {
+    accent-color: var(--terracotta);
+}
+
+.check-line {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.btn,
+.pill-choice,
+.address-book-actions .btn,
+.address-location-action .btn,
+.p-card-actions .btn {
+    min-height: 44px;
+    max-width: 100%;
+    text-align: center;
+}
+
+.btn {
+    white-space: normal;
+    line-height: 1.2;
+}
+
+.p-card,
+.buyer-order-card {
+    display: flex;
+    flex-direction: column;
+}
+
+.p-body {
+    display: grid;
+    align-content: start;
+    gap: 9px;
+}
+
+.p-card-actions {
+    margin-top: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+    gap: 9px;
+}
+
+.p-card-actions .btn {
+    width: 100%;
+}
+
+.saved-address-card {
+    align-items: stretch;
+    overflow: hidden;
+}
+
+.saved-address-content {
+    min-width: 0;
+    align-content: start;
+}
+
+.address-book-actions,
+.address-location-action,
+.settings-actions,
+.danger-controls {
+    align-items: center;
+}
+
+.address-book-actions .btn,
+.address-location-action .btn {
+    flex: 1 1 190px;
+}
+
+.address-location-action .form-sub {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.buyer-order-main dl {
+    min-width: 0;
+}
+
+.buyer-order-main dd,
+.p-title,
+.p-meta,
+.p-seller,
+.cd-saved-address,
+.buyer-delivery-summary,
+.chat-thread small {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+    .form-card { padding: 18px 16px; border-radius: 20px; }
+    .field-row { gap: 0; }
+    .field-group { margin-bottom: 18px; }
+    .address-book-actions,
+    .address-location-action,
+    .settings-actions,
+    .danger-controls { align-items: stretch; }
+    .address-book-actions .btn,
+    .address-location-action .btn,
+    .settings-actions .btn,
+    .danger-controls .btn { flex: 1 1 100%; width: 100%; }
+    .saved-address-cards { grid-template-columns: minmax(0, 1fr); }
+    .p-card-actions { grid-template-columns: 1fr; }
+}
 /* Refined message workspace */
 .chat-inbox-heading { display: flex; align-items: center; justify-content: space-between; padding: 13px 20px 2px; color: var(--olive-deep); }
 .chat-inbox-heading > div { display: grid; gap: 2px; }

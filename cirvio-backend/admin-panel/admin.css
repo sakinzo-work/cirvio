@@ -3029,3 +3029,141 @@ body[data-theme="light"].purchase-route-page .purchase-route-topbar { background
 .purchase-route-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 11px; }.purchase-route-addresses, .purchase-route-distances { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 10px; }.purchase-route-address { display: grid; gap: 6px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: rgba(18, 113, 104, .12); }.purchase-route-address > span, .purchase-route-distances article > span { color: var(--green); font-size: 10px; font-weight: 850; letter-spacing: .05em; text-transform: uppercase; }.purchase-route-address strong { font-size: 13px; overflow-wrap: anywhere; }.purchase-route-address p, .purchase-route-distances small { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }.purchase-route-distances strong { color: var(--text); font-size: 17px; }
 @media (max-width: 1100px) { .purchase-route-layout { grid-template-columns: 1fr; }.purchase-route-map-pane { position: static; height: min(70vh, 620px); border-right: 0; border-bottom: 1px solid var(--line); }.purchase-route-data-pane { padding-top: 22px; } }
 @media (max-width: 620px) { .purchase-route-topbar { grid-template-columns: auto 1fr auto; padding: 7px 14px; }.purchase-route-titlebar { font-size: 13px; }.purchase-route-user { max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }.purchase-route-map-pane, .purchase-route-data-pane { padding: 16px; }.purchase-route-map-pane { height: min(64vh, 520px); }.purchase-route-map-head h1 { font-size: 25px; }.purchase-route-map-head { gap: 10px; }.purchase-route-map-head .row-btn { white-space: nowrap; }.purchase-route-facts, .purchase-route-addresses, .purchase-route-distances { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ============ UI CONSISTENCY ============
+   Keep dashboard cards, filters and staff forms aligned at every viewport. */
+.panel-head,
+.page-title,
+.page-actions,
+.data-card,
+.stat-card,
+.settings-card,
+.message-side-panel,
+.ops-copy,
+.ops-queue-card,
+.site-media-item,
+.ops-otp-panel,
+.ops-delivery-panel,
+.ops-route-map,
+.purchase-route-product,
+.purchase-route-address,
+.purchase-route-facts span,
+.purchase-route-distances article {
+  min-width: 0;
+}
+
+.data-card,
+.settings-card,
+.message-side-panel,
+.ops-copy,
+.ops-queue-card {
+  overflow: hidden;
+}
+
+.panel-head,
+.page-title,
+.page-actions,
+.settings-actions,
+.media-actions,
+.data-feedback,
+.ops-route-map-head,
+.purchase-route-map-head,
+.purchase-route-section-head {
+  flex-wrap: wrap;
+}
+
+.settings-card label,
+.ops-grid label,
+.employee-form label,
+.staff-settings-form label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-card input,
+.settings-card textarea,
+.employee-form input,
+.staff-settings-form input,
+.ops-grid select,
+.ops-grid input,
+.ops-wide textarea,
+.message-reply-body textarea,
+.chat-input textarea,
+.login-card input,
+.ops-otp-step input,
+.ops-delivery-quote input {
+  min-width: 0;
+  min-height: 44px;
+  line-height: 1.35;
+}
+
+.settings-card textarea,
+.ops-wide textarea,
+.message-reply-body textarea,
+.chat-input textarea {
+  min-height: 112px;
+}
+
+.soft-btn,
+.btn-primary,
+.row-btn,
+.filter-btn,
+.action-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  max-width: 100%;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+}
+
+.staff-settings-form,
+.employee-form,
+.site-media-grid,
+.ops-grid,
+.purchase-route-facts,
+.purchase-route-addresses,
+.purchase-route-distances {
+  align-items: start;
+}
+
+.site-media-item > *,
+.purchase-route-product > *,
+.purchase-route-address > *,
+.ops-delivery-quote > *,
+.ops-otp-step > * {
+  min-width: 0;
+}
+
+.table-wrap {
+  max-width: 100%;
+}
+
+.data-card .card-title-row,
+.data-card .table-controls,
+.purchase-route-product h2,
+.purchase-route-address strong,
+.purchase-route-copy p,
+.purchase-route-route-status p {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .panel-head { align-items: stretch; }
+  .page-actions { width: 100%; }
+  .page-actions > button,
+  .settings-actions > button,
+  .media-actions > button,
+  .data-feedback > button { flex: 1 1 160px; }
+  .staff-settings-form,
+  .staff-settings-form.two,
+  .employee-form,
+  .site-media-grid { grid-template-columns: minmax(0, 1fr); }
+  .site-media-item { grid-template-columns: minmax(0, 1fr); }
+  .site-media-preview { min-height: 150px; }
+  .media-actions { grid-column: 1; }
+  .data-feedback { align-items: stretch; flex-direction: column; }
+  .data-feedback > button { width: 100%; }
+}

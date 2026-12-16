@@ -1,5 +1,7 @@
 const GEOCODE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const geocodeCache = new Map();
+const locationSearchCache = new Map();
+const LOCATION_SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
 
 function tidy(value) { return String(value || '').trim().replace(/\s+/g, ' '); }
 function validCoordinate(value) { return value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)); }
@@ -197,25 +199,77 @@ function normaliseGeocoderAddress(result = {}, latitude, longitude) {
     };
 }
 
-async function searchLocations(query, { limit = 5 } = {}) {
+function normalisePhotonAddress(feature = {}) {
+    const properties = feature.properties || {};
+    const coordinates = Array.isArray(feature.geometry?.coordinates) ? feature.geometry.coordinates : [];
+    const [longitude, latitude] = coordinates;
+    if (!validCoordinate(latitude) || !validCoordinate(longitude)) return null;
+    const name = tidy(properties.name);
+    const line1 = tidy([properties.housenumber, properties.street].filter(Boolean).join(', ')) || name || tidy(properties.locality) || tidy(properties.city);
+    const city = tidy(properties.city || properties.locality || properties.district || properties.county);
+    const type = tidy(properties.osm_key).toLowerCase();
+    const landmark = ['amenity', 'shop', 'tourism', 'leisure', 'office', 'railway', 'building'].includes(type) ? name : '';
+    const displayName = [name, line1 !== name ? line1 : '', properties.district, city, properties.state, properties.postcode].map(tidy).filter(Boolean).join(', ');
+    return {
+        buildingName: landmark, line1, line2: tidy(properties.district || properties.locality), landmark,
+        city, district: tidy(properties.district || properties.county), state: tidy(properties.state), country: tidy(properties.country || 'India'),
+        pinCode: String(properties.postcode || '').match(/\d{6}/)?.[0] || '', latitude: Number(latitude), longitude: Number(longitude),
+        displayName: displayName || `${latitude}, ${longitude}`
+    };
+}
+
+function uniqueLocationResults(results, limit) {
+    const seen = new Set();
+    return results.filter(item => {
+        if (!item || !validCoordinate(item.latitude) || !validCoordinate(item.longitude)) return false;
+        const key = `${Number(item.latitude).toFixed(5)},${Number(item.longitude).toFixed(5)}`;
+        if (seen.has(key)) return false;
+        seen.add(key); return true;
+    }).slice(0, limit);
+}
+
+async function searchLocations(query, { limit = 8 } = {}) {
     const search = tidy(query);
     if (search.length < 3) throw createDeliveryError('Enter at least 3 characters to search for a building, area or PIN code.');
+    const resultLimit = Math.min(Math.max(Number(limit) || 8, 1), 10);
+    const cached = locationSearchCache.get(search.toLowerCase());
+    if (cached && cached.expiresAt > Date.now()) return cached.results.slice(0, resultLimit);
     if (googleEnabled()) {
         const params = new URLSearchParams({ address: `${search}, India`, region: 'in', key: googleServerKey() });
         const google = await requestJson(`https://maps.googleapis.com/maps/api/geocode/json?${params.toString()}`);
-        return (google?.results || []).slice(0, Math.min(Math.max(Number(limit) || 5, 1), 8)).map(result => {
+        const results = (google?.results || []).slice(0, resultLimit).map(result => {
             const point = result?.geometry?.location || {}; return { ...normaliseGoogleAddress(result, point.lat, point.lng), displayName: tidy(result.formatted_address) };
         }).filter(item => validCoordinate(item.latitude) && validCoordinate(item.longitude) && item.displayName);
+        locationSearchCache.set(search.toLowerCase(), { results, expiresAt: Date.now() + LOCATION_SEARCH_CACHE_TTL_MS });
+        return results;
     }
     const endpoint = String(process.env.DELIVERY_GEOCODER_URL || 'https://nominatim.openstreetmap.org/search').replace(/\/$/, '');
-    const params = new URLSearchParams({ format: 'jsonv2', addressdetails: '1', namedetails: '1', limit: String(Math.min(Math.max(Number(limit) || 5, 1), 8)), countrycodes: 'in', q: `${search}, India` });
-    const results = await requestJson(`${endpoint}?${params.toString()}`, { headers: { Accept: 'application/json', 'User-Agent': process.env.DELIVERY_USER_AGENT || 'CIRVIO delivery calculator' } });
-    if (!Array.isArray(results)) return [];
-    return results
+    const params = new URLSearchParams({ format: 'jsonv2', addressdetails: '1', namedetails: '1', extratags: '1', dedupe: '0', limit: String(resultLimit), countrycodes: 'in', q: search });
+    let nominatim = [];
+    try {
+        const results = await requestJson(`${endpoint}?${params.toString()}`, { headers: { Accept: 'application/json', 'User-Agent': process.env.DELIVERY_USER_AGENT || 'CIRVIO delivery calculator' } });
+        nominatim = Array.isArray(results) ? results
         .filter(item => validCoordinate(item?.lat) && validCoordinate(item?.lon))
         .map(item => ({ ...normaliseGeocoderAddress(item, item.lat, item.lon), displayName: tidy(item.display_name) }))
         .filter(item => item.line1 || item.displayName)
-        .filter(item => !/(^|[\s,])(xyz|test|unknown|unnamed)(?=$|[\s,])/i.test(item.displayName));
+        .filter(item => !/(^|[\s,])(xyz|test|unknown|unnamed)(?=$|[\s,])/i.test(item.displayName)) : [];
+    } catch (error) {
+        // Photon below is a free POI fallback for small landmarks and shops.
+        nominatim = [];
+    }
+    const directMatch = nominatim.some(item => String(item.displayName || '').toLowerCase().includes(search.toLowerCase()));
+    let photon = [];
+    if (nominatim.length < resultLimit || !directMatch) {
+        try {
+            const photonUrl = `https://photon.komoot.io/api/?${new URLSearchParams({ q: `${search}, India`, limit: String(resultLimit), lang: 'en' }).toString()}`;
+            const response = await requestJson(photonUrl, { headers: { Accept: 'application/json', 'User-Agent': process.env.DELIVERY_USER_AGENT || 'CIRVIO delivery calculator' } });
+            photon = (response?.features || []).map(normalisePhotonAddress).filter(Boolean);
+        } catch (error) { photon = []; }
+    }
+    const finalResults = uniqueLocationResults([...nominatim, ...photon], resultLimit);
+    if (!finalResults.length) throw createDeliveryError('No matching landmark or address found. Try the landmark with its area or PIN code.', 404);
+    locationSearchCache.set(search.toLowerCase(), { results: finalResults, expiresAt: Date.now() + LOCATION_SEARCH_CACHE_TTL_MS });
+    return finalResults;
 }
 
 async function reverseGeocodeLocation(latitude, longitude) {

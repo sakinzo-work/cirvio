@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { routeDetails } = require('../cirvio-backend/services/delivery-distance');
+const { routeDetails, searchLocations } = require('../cirvio-backend/services/delivery-distance');
 
 async function run() {
     const originalFetch = global.fetch;
@@ -31,6 +31,15 @@ async function run() {
         assert.equal(estimated.estimated, true);
         assert.ok(estimated.distanceKm > 0);
         assert.equal(estimated.geometry.length, 2);
+
+        global.fetch = async url => {
+            if (String(url).includes('nominatim.openstreetmap.org')) return { ok: true, json: async () => [] };
+            if (String(url).includes('photon.komoot.io')) return { ok: true, json: async () => ({ features: [{ geometry: { coordinates: [73.024896, 19.175664] }, properties: { name: 'Mumbra Landmark', osm_key: 'amenity', street: 'Rajni Apartment Road', city: 'Mumbra', state: 'Maharashtra', postcode: '400612', country: 'India' } }] }) };
+            throw new Error('Unexpected map search provider');
+        };
+        const landmark = await searchLocations('Mumbra Landmark');
+        assert.equal(landmark[0].landmark, 'Mumbra Landmark');
+        assert.equal(landmark[0].pinCode, '400612');
         console.log('PASS delivery route retries an alternate host and preserves an estimated checkout quote during outages');
     } finally {
         global.fetch = originalFetch;

@@ -553,19 +553,30 @@ window.CirvioLocationPicker = {
             const initialLat = usableCoordinate(initialAddress.latitude, -90, 90) ? Number(initialAddress.latitude) : 19.076;
             const initialLon = usableCoordinate(initialAddress.longitude, -180, 180) ? Number(initialAddress.longitude) : 72.8777;
             let selected = null; let lookupRevision = 0; let searchTimer = null; let searchRevision = 0;
+            const mergeSelectedAddress = (lookupAddress = {}, preferredAddress = {}, latitude, longitude) => {
+                const next = { ...lookupAddress };
+                // Keep the named landmark/building selected in search. Reverse
+                // geocoders can return only the nearest road, which should not
+                // replace a more specific search result chosen by the user.
+                ['buildingName', 'line1', 'line2', 'landmark', 'city', 'district', 'state', 'country', 'pinCode', 'placeId', 'formattedAddress'].forEach(key => {
+                    const value = preferredAddress[key];
+                    if (value !== undefined && value !== null && String(value).trim()) next[key] = value;
+                });
+                next.latitude = Number(latitude); next.longitude = Number(longitude);
+                return next;
+            };
             const close = (value = null) => { overlay.remove(); resolve(value); };
             const updateMap = (lat, lon, zoom = 16) => {
                 const source = googleMapEmbedSource(lat, lon, zoom);
                 if (frame.dataset.location !== source) { frame.src = source; frame.dataset.location = source; }
             };
-            const lookup = async (lat, lon) => {
+            const lookup = async (lat, lon, preferredAddress = {}) => {
                 const revision = ++lookupRevision; save.disabled = true;
                 status.innerHTML = '<strong>Finding address...</strong><span>Checking the selected location.</span>';
                 try {
                     const result = await CirvioAPI.lookupDeliveryLocation(lat, lon);
                     if (revision !== lookupRevision) return;
-                    selected = result.deliveryAddress || { latitude: lat, longitude: lon };
-                    selected.latitude = Number(selected.latitude ?? lat); selected.longitude = Number(selected.longitude ?? lon);
+                    selected = mergeSelectedAddress(result.deliveryAddress || {}, preferredAddress, lat, lon);
                     const text = locationText(selected);
                     const incomplete = result.addressLookupUnavailable || !selected.line1 || !selected.city || !selected.state || !/^\d{6}$/.test(String(selected.pinCode || ''));
                     const enteredPin = String(initialAddress.pinCode || '').trim();
@@ -580,7 +591,7 @@ window.CirvioLocationPicker = {
                     save.disabled = false;
                 }
             };
-            const movePin = (lat, lon) => { updateMap(lat, lon, 17); lookup(lat, lon); };
+            const movePin = (lat, lon, preferredAddress = {}) => { updateMap(lat, lon, 17); lookup(lat, lon, preferredAddress); };
             const renderSearchResults = (results = [], message = '') => {
                 if (message) { resultsElement.innerHTML = '<p>' + escapeHTML(message) + '</p>'; resultsElement.hidden = false; return; }
                 if (!results.length) { resultsElement.innerHTML = '<p>No matching place found. Try a nearby landmark or PIN code.</p>'; resultsElement.hidden = false; return; }
@@ -590,7 +601,7 @@ window.CirvioLocationPicker = {
                     const item = results[Number(button.dataset.locationResult)];
                     if (!item) return;
                     searchInput.value = item.buildingName || item.line1 || item.displayName || '';
-                    resultsElement.hidden = true; movePin(item.latitude, item.longitude);
+                    resultsElement.hidden = true; movePin(item.latitude, item.longitude, item);
                 }));
             };
             searchInput.addEventListener('input', () => {

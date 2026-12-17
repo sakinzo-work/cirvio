@@ -220,12 +220,6 @@ router.post('/', protect, async (req, res) => {
             return res.status(400).json({ message: 'title, category, condition and pickup address are required' });
         }
         if (!/^\d{6}$/.test(privatePickupPinCode)) return res.status(400).json({ message: 'Enter a valid 6-digit seller pickup PIN code' });
-        let exactPickup;
-        try { exactPickup = savedPickup ? { pickupLatitude: savedPickup.pickupLatitude, pickupLongitude: savedPickup.pickupLongitude } : pickupCoordinates(pickupLatitude, pickupLongitude); }
-        catch (err) { return res.status(400).json({ message: err.message }); }
-        if (exactPickup.pickupLatitude === null || exactPickup.pickupLongitude === null) {
-            return res.status(400).json({ message: 'Choose the exact seller pickup pin on the map before publishing' });
-        }
         let classification;
         try { classification = normalizeClassification(category, req.body.classification); }
         catch (err) { return res.status(400).json({ message: err.message }); }
@@ -237,6 +231,12 @@ router.post('/', protect, async (req, res) => {
         catch (err) { return res.status(400).json({ message: err.message }); }
         try { validateListingPhotos(category, listingImages); }
         catch (err) { return res.status(400).json({ message: err.message }); }
+        let exactPickup;
+        try { exactPickup = savedPickup ? { pickupLatitude: savedPickup.pickupLatitude, pickupLongitude: savedPickup.pickupLongitude } : pickupCoordinates(pickupLatitude, pickupLongitude); }
+        catch (err) { return res.status(400).json({ message: err.message }); }
+        if (exactPickup.pickupLatitude === null || exactPickup.pickupLongitude === null) {
+            return res.status(400).json({ message: 'Choose the exact seller pickup pin on the map before publishing' });
+        }
         const product = await Product.create({
             title: String(title).trim(),
             category,

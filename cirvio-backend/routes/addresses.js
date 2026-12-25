@@ -17,7 +17,6 @@ function normalise(input = {}, existing = null) {
     const pinCode = clean(input.pinCode, 6);
     if (!/^\d{6}$/.test(pinCode)) throw Object.assign(new Error('Enter a valid 6-digit PIN code'), { status: 400 });
     const latitude = coordinate(input.latitude, -90, 90); const longitude = coordinate(input.longitude, -180, 180);
-    if (latitude === null || longitude === null) throw Object.assign(new Error('Choose an exact location on the map before saving this address'), { status: 400 });
     const phone = clean(input.phone, 20);
     if (phone && !/^[+\d][\d\s-]{6,19}$/.test(phone)) throw Object.assign(new Error('Enter a valid contact phone number'), { status: 400 });
     if (clean(input.line1).length < 5 || !clean(input.city, 100) || !clean(input.state, 100)) throw Object.assign(new Error('Enter building or street, city, state and PIN code'), { status: 400 });
@@ -31,7 +30,7 @@ function normalise(input = {}, existing = null) {
         pinCode: preserveVerifiedPin ? existing.pinCode : pinCode, pinCodeSource: source, pinCodeVerified: requestedSource === 'verified_manual' || Boolean(input.pinCodeVerified),
         latitude, longitude, formattedAddress: clean(input.formattedAddress, 700) || asText({ ...input, pinCode: preserveVerifiedPin ? existing.pinCode : pinCode }),
         placeId: clean(input.placeId, 220), nearbyLocation: clean(input.nearbyLocation, 160), deliveryInstructions: clean(input.deliveryInstructions, 500),
-        verificationStatus: input.verificationStatus === 'verified' ? 'verified' : (existing?.verificationStatus || 'pending')
+        verificationStatus: input.verificationStatus === 'verified' ? 'verified' : (latitude === null || longitude === null ? 'needs-review' : (existing?.verificationStatus || 'pending'))
     };
     if (result.pinCodeVerified) result.pinCodeVerifiedAt = existing?.pinCodeVerifiedAt || new Date();
     return result;

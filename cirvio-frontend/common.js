@@ -517,8 +517,10 @@ function startListingNotificationPoll() {
 
 /* Free Google Maps iframe picker. The iframe is display-only; GPS and address
    search provide the authoritative coordinates until the API-key picker is enabled. */
-function googleMapEmbedSource(lat, lon, zoom = 16) {
-    return 'https://www.google.com/maps?output=embed&hl=en&q=' + encodeURIComponent(String(lat) + ',' + String(lon)) + '&z=' + zoom;
+function googleMapEmbedSource(lat, lon, zoom = 16, query = '') {
+    const hasPoint = usableCoordinate(lat, -90, 90) && usableCoordinate(lon, -180, 180);
+    const target = hasPoint ? String(lat) + ',' + String(lon) : (String(query || '').trim() || 'Mumbai, India');
+    return 'https://www.google.com/maps?output=embed&hl=en&q=' + encodeURIComponent(target) + '&z=' + zoom;
 }
 function usableCoordinate(value, min, max) { return value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max; }
 function locationText(address = {}) { return [address.buildingName, address.line1, address.line2, address.landmark, address.city, address.state, address.pinCode].filter(Boolean).join(', '); }
@@ -543,7 +545,7 @@ window.CirvioLocationPicker = {
         return new Promise((resolve) => {
             const overlay = document.createElement('div');
             overlay.className = 'location-picker-overlay';
-            overlay.innerHTML = '<section class="location-picker" role="dialog" aria-modal="true" aria-label="' + escapeHTML(title) + '"><header><div><strong>' + escapeHTML(title) + '</strong><span>Search or use GPS, then review the full address. Google Maps shows the selected point.</span></div><button type="button" class="btn-icon" data-location-close aria-label="Close">&times;</button></header><div class="location-picker-search"><label class="sr-only" for="locationSearchInput">Search location</label><input id="locationSearchInput" type="search" data-location-search autocomplete="off" placeholder="Search building, area, landmark or PIN code"><div class="location-search-results" data-location-results hidden role="listbox" aria-label="Location suggestions"></div></div><div class="location-picker-map-wrap"><iframe class="location-picker-google-map" data-location-google-map title="Selected location in Google Maps" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><button type="button" class="location-picker-gps" data-location-gps>Use my current location</button></div><div class="location-picker-address" data-location-address><strong>Search an address or use GPS</strong><span>In the free map view, choose a result or GPS first. Review your flat, building and PIN before saving.</span></div><footer><button type="button" class="btn btn-outline" data-location-cancel>Cancel</button><button type="button" class="btn btn-terracotta" data-location-save disabled>Confirm location</button></footer></section>';
+            overlay.innerHTML = '<section class="location-picker" role="dialog" aria-modal="true" aria-label="' + escapeHTML(title) + '"><header><div><strong>' + escapeHTML(title) + '</strong><span>Search a building, landmark or PIN, or use GPS. Review the full address before saving.</span></div><button type="button" class="btn-icon" data-location-close aria-label="Close">&times;</button></header><div class="location-picker-search"><label class="sr-only" for="locationSearchInput">Search location</label><input id="locationSearchInput" type="search" data-location-search autocomplete="off" placeholder="Search building, area, landmark or PIN code"><div class="location-search-results" data-location-results hidden role="listbox" aria-label="Location suggestions"></div></div><div class="location-picker-map-wrap"><iframe class="location-picker-google-map" data-location-google-map title="Selected location in Google Maps" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><div class="location-picker-map-actions"><button type="button" class="location-picker-gps" data-location-gps>Use my current location</button><button type="button" class="btn btn-outline" data-location-open-map>Open in Google Maps</button></div></div><div class="location-picker-address" data-location-address><strong>Search an address or use GPS</strong><span>Choose a search result or GPS point, then review your flat, building and PIN before saving.</span></div><footer><button type="button" class="btn btn-outline" data-location-cancel>Cancel</button><button type="button" class="btn btn-terracotta" data-location-save disabled>Confirm location</button></footer></section>';
             document.body.appendChild(overlay);
             const frame = overlay.querySelector('[data-location-google-map]');
             const status = overlay.querySelector('[data-location-address]');
@@ -566,8 +568,8 @@ window.CirvioLocationPicker = {
                 return next;
             };
             const close = (value = null) => { overlay.remove(); resolve(value); };
-            const updateMap = (lat, lon, zoom = 16) => {
-                const source = googleMapEmbedSource(lat, lon, zoom);
+            const updateMap = (lat, lon, zoom = 16, query = '') => {
+                const source = googleMapEmbedSource(lat, lon, zoom, query);
                 if (frame.dataset.location !== source) { frame.src = source; frame.dataset.location = source; }
             };
             const lookup = async (lat, lon, preferredAddress = {}) => {
@@ -619,6 +621,11 @@ window.CirvioLocationPicker = {
             overlay.querySelector('[data-location-cancel]').addEventListener('click', () => close());
             overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
             save.addEventListener('click', () => selected && close({ address: selected }));
+            overlay.querySelector('[data-location-open-map]').addEventListener('click', () => {
+                const target = selected && usableCoordinate(selected.latitude, -90, 90) && usableCoordinate(selected.longitude, -180, 180)
+                    ? `${selected.latitude},${selected.longitude}` : (searchInput.value.trim() || locationText(initialAddress) || 'Mumbai, India');
+                window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(target), '_blank', 'noopener');
+            });
             const useCurrentLocation = async () => {
                 status.innerHTML = '<strong>Getting your location...</strong><span>Allow location access when your browser asks.</span>';
                 try {
@@ -629,7 +636,7 @@ window.CirvioLocationPicker = {
                 } catch (error) { status.innerHTML = '<strong>Location unavailable</strong><span>' + escapeHTML(locationErrorMessage(error)) + '</span>'; }
             };
             overlay.querySelector('[data-location-gps]').addEventListener('click', useCurrentLocation);
-            updateMap(initialLat, initialLon, usableCoordinate(initialAddress.latitude, -90, 90) ? 16 : 11);
+            updateMap(initialLat, initialLon, usableCoordinate(initialAddress.latitude, -90, 90) ? 16 : 11, usableCoordinate(initialAddress.latitude, -90, 90) ? '' : locationText(initialAddress));
             if (usableCoordinate(initialAddress.latitude, -90, 90) && usableCoordinate(initialAddress.longitude, -180, 180)) lookup(initialLat, initialLon);
             if (locateOnOpen) setTimeout(useCurrentLocation, 150);
         });
@@ -905,13 +912,14 @@ function renderCartDrawer() {
 }
 
 function askForDeliveryLocation(homeAddress = {}, savedAddresses = []) {
-    const validSaved = savedAddresses.filter(completeDeliveryAddress);
-    const fallbackHome = completeDeliveryAddress(homeAddress) && !validSaved.some(address => String(address._id || address.id) === String(homeAddress._id || homeAddress.id)) ? [homeAddress] : [];
+    const hasAddressFields = address => String(address.line1 || '').trim().length >= 5 && Boolean(String(address.city || '').trim()) && Boolean(String(address.state || '').trim()) && /^\d{6}$/.test(String(address.pinCode || '').trim());
+    const validSaved = savedAddresses.filter(hasAddressFields);
+    const fallbackHome = hasAddressFields(homeAddress) && !validSaved.some(address => String(address._id || address.id) === String(homeAddress._id || homeAddress.id)) ? [homeAddress] : [];
     const choices = [...validSaved, ...fallbackHome];
     return new Promise(resolve => {
         const overlay = document.createElement('div');
         overlay.className = 'delivery-choice-overlay';
-        const savedChoices = choices.map((address, index) => `<button type="button" class="delivery-choice-option" data-delivery-saved="${index}"><strong>${escapeHTML(address.label || address.addressType || 'Saved location')}</strong><span>${escapeHTML(deliveryAddressLabel(address))}</span></button>`).join('');
+        const savedChoices = choices.map((address, index) => `<button type="button" class="delivery-choice-option" data-delivery-saved="${index}"><strong>${escapeHTML(address.label || address.addressType || 'Saved location')}</strong><span>${escapeHTML(deliveryAddressLabel(address))}</span>${completeDeliveryAddress(address) ? '' : '<small>Set exact pin to calculate delivery</small>'}</button>`).join('');
         overlay.innerHTML = `<section class="delivery-choice" role="dialog" aria-modal="true" aria-label="Choose delivery location"><button type="button" class="btn-icon delivery-choice-close" data-delivery-cancel aria-label="Close">&times;</button><span class="delivery-choice-kicker">Checkout</span><h3>Where should we deliver?</h3><p>Choose a saved address or set another exact delivery point for this order.</p><div class="delivery-choice-options">${savedChoices || '<p class="form-sub">No complete saved address yet.</p>'}<button type="button" class="delivery-choice-option" data-delivery-other><strong>Another location</strong><span>Use the map and place a pin at the delivery entrance.</span></button></div><button type="button" class="btn btn-outline delivery-choice-cancel" data-delivery-cancel>Cancel</button></section>`;
         document.body.appendChild(overlay);
         const close = value => { overlay.remove(); resolve(value); };

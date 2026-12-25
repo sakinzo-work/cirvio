@@ -22,8 +22,10 @@ const addressSchema = new mongoose.Schema({
     pinCodeSource: { type: String, enum: ['gps_suggestion', 'geocoding_suggestion', 'manual_entry', 'verified_manual'], default: 'manual_entry' },
     pinCodeVerified: { type: Boolean, default: false },
     pinCodeVerifiedAt: { type: Date, default: null },
-    latitude: { type: Number, min: -90, max: 90, required: true },
-    longitude: { type: Number, min: -180, max: 180, required: true },
+    // A typed address can be saved before the user chooses an exact pin.
+    // Route and delivery-quote endpoints still require both coordinates.
+    latitude: { type: Number, min: -90, max: 90, default: null },
+    longitude: { type: Number, min: -180, max: 180, default: null },
     formattedAddress: { type: String, trim: true, maxlength: 700, default: '' },
     placeId: { type: String, trim: true, maxlength: 220, default: '' },
     nearbyLocation: { type: String, trim: true, maxlength: 160, default: '' },

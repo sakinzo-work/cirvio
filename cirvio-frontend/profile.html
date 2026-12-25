@@ -1074,7 +1074,7 @@
                 city: document.getElementById('setAddressCity').value.trim(), district: document.getElementById('setAddressDistrict').value.trim(), state: document.getElementById('setAddressState').value.trim(), country: document.getElementById('setAddressCountry').value.trim() || 'India', pinCode: document.getElementById('setAddressPin').value.trim(), ...(profileDeliveryCoordinates || {})
             };
             if (p.deliveryAddress.line1.length < 5 || !p.deliveryAddress.city || !p.deliveryAddress.state || !/^\d{6}$/.test(p.deliveryAddress.pinCode)) { showToast('Enter your complete delivery address and 6-digit PIN code'); return; }
-            if (!Number.isFinite(Number(p.deliveryAddress.latitude)) || !Number.isFinite(Number(p.deliveryAddress.longitude))) { showToast('Set the exact delivery pin on the map before saving.'); return; }
+            const hasExactDeliveryPin = Number.isFinite(Number(p.deliveryAddress.latitude)) && Number.isFinite(Number(p.deliveryAddress.longitude));
             try {
                 if (window.CirvioAPI?.createAddress) {
                     const addressPayload = { ...p.deliveryAddress, kind: 'buyer', label: document.getElementById('setAddressLabel').value.trim() || 'Home', addressType: document.getElementById('setAddressType').value, fullName: document.getElementById('setAddressFullName').value.trim() || p.name, phone: document.getElementById('setAddressPhone').value.trim() || p.phone, pinCodeSource: document.getElementById('setAddressPinVerified').checked ? 'verified_manual' : 'manual_entry', pinCodeVerified: document.getElementById('setAddressPinVerified').checked, isDefault: !activeProfileAddressId && document.getElementById('setAddressDefault').checked };
@@ -1094,7 +1094,7 @@
                 CirvioStore.setProfile(p);
                 loadProfileHeader();
                 await loadAddressBook({ keepCurrent: true });
-                showToast(document.getElementById('setAddressSellerPickup').checked ? 'Address and pickup location saved' : 'Address saved');
+                showToast(document.getElementById('setAddressSellerPickup').checked ? 'Address and pickup location saved' : (hasExactDeliveryPin ? 'Address saved' : 'Address saved. Set an exact map pin before calculating delivery.'));
             } catch (err) {
                 loadProfileHeader();
                 showToast(err.message || 'Could not save the address');

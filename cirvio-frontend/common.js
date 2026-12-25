@@ -586,8 +586,14 @@ window.CirvioLocationPicker = {
                 if (interactiveMap && usableCoordinate(lat, -90, 90) && usableCoordinate(lon, -180, 180)) {
                     interactiveMap.setView([Number(lat), Number(lon)], Math.max(13, Math.min(19, Number(zoom) || 16)));
                     if (interactiveMarker) interactiveMarker.setLatLng([Number(lat), Number(lon)]);
-                    else interactiveMarker = window.L.marker([Number(lat), Number(lon)]).addTo(interactiveMap);
+                    else interactiveMarker = window.L.marker([Number(lat), Number(lon)], { icon: window.L.divIcon({ className: 'cirvio-location-pin', html: '<span></span>', iconSize: [24, 32], iconAnchor: [12, 31] }) }).addTo(interactiveMap);
                 }
+            };
+            const browserReverseLookup = async (lat, lon) => {
+                const response = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=en&lat=' + encodeURIComponent(lat) + '&lon=' + encodeURIComponent(lon), { headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error('Reverse lookup failed');
+                const data = await response.json(); const a = data.address || {};
+                return { buildingName: a.building || a.shop || a.amenity || '', line1: [a.house_number, a.road].filter(Boolean).join(' '), landmark: a.neighbourhood || a.suburb || '', city: a.city || a.town || a.village || a.municipality || '', district: a.state_district || a.county || '', state: a.state || '', country: a.country || 'India', pinCode: a.postcode || '', formattedAddress: data.display_name || '' };
             };
             const lookup = async (lat, lon, preferredAddress = {}) => {
                 const revision = ++lookupRevision; save.disabled = true;
@@ -605,8 +611,15 @@ window.CirvioLocationPicker = {
                     save.disabled = false;
                 } catch (error) {
                     if (revision !== lookupRevision) return;
-                    selected = { latitude: lat, longitude: lon, geocodedAt: new Date().toISOString() };
-                    status.innerHTML = '<strong>Location selected</strong><span>Enter your building, street, city and PIN manually before saving.</span>';
+                    try {
+                        const fallback = await browserReverseLookup(lat, lon);
+                        if (revision !== lookupRevision) return;
+                        selected = mergeSelectedAddress(fallback, preferredAddress, lat, lon);
+                        status.innerHTML = '<strong>' + escapeHTML(locationText(selected) || 'Location selected') + '</strong><span>Address found from the selected pin. Review your flat, building and PIN before saving.</span>';
+                    } catch {
+                        selected = { ...preferredAddress, latitude: lat, longitude: lon, geocodedAt: new Date().toISOString() };
+                        status.innerHTML = '<strong>Pin selected</strong><span>Enter or review your building, street, city and PIN manually before saving.</span>';
+                    }
                     save.disabled = false;
                 }
             };
@@ -658,7 +671,7 @@ window.CirvioLocationPicker = {
                 if (!overlay.isConnected || !L) return;
                 interactiveMap = L.map(interactiveElement, { zoomControl: true, attributionControl: true }).setView([initialLat, initialLon], usableCoordinate(initialAddress.latitude, -90, 90) ? 16 : 11);
                 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(interactiveMap);
-                interactiveMarker = L.marker([initialLat, initialLon]).addTo(interactiveMap);
+                interactiveMarker = L.marker([initialLat, initialLon], { icon: L.divIcon({ className: 'cirvio-location-pin', html: '<span></span>', iconSize: [24, 32], iconAnchor: [12, 31] }) }).addTo(interactiveMap);
                 interactiveMap.on('click', event => movePin(event.latlng.lat, event.latlng.lng));
                 setTimeout(() => interactiveMap.invalidateSize(), 100);
             }).catch(() => { interactiveElement.innerHTML = '<span class="location-map-fallback">Tap GPS or search an address to set the pin.</span>'; });
